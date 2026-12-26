@@ -3,6 +3,7 @@ package nerd.tuxmobil.fahrplan.congress.preferences
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.flow.Flow
+import nerd.tuxmobil.fahrplan.congress.schedule.GridZoom
 
 /**
  * Store and retrieve user preferences (settings).
@@ -22,6 +23,8 @@ interface SettingsRepository {
     fun setScheduleChangesFavoritesFilter(enable: Boolean)
     fun isScheduleFavoritesFilterEnabled(): Boolean
     fun setScheduleFavoritesFilter(enable: Boolean)
+    fun getScheduleGridZoom(isLandscape: Boolean): GridZoom
+    fun setScheduleGridZoom(isLandscape: Boolean, gridZoom: GridZoom)
     fun isShowOnLockscreenEnabled(): Boolean
     fun setShowOnLockscreen(enable: Boolean)
     fun getAlarmTone(): Uri?

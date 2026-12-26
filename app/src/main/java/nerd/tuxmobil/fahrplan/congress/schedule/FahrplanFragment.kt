@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.MenuProvider
 import androidx.core.view.children
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -97,6 +98,7 @@ import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDaySelect
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDeleteAlarmClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnErrorMessageDismiss
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnFavoritesFilterToggle
+import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnGridZoomChange
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnNoAlarmTimePicked
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnRefreshClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnScheduleDataReceived
@@ -110,6 +112,7 @@ import nerd.tuxmobil.fahrplan.congress.schedule.SessionInteractionType.SHARE_JSO
 import nerd.tuxmobil.fahrplan.congress.schedule.SessionInteractionType.SHARE_TEXT
 import nerd.tuxmobil.fahrplan.congress.schedule.SessionInteractionType.TOGGLE_ALARM
 import nerd.tuxmobil.fahrplan.congress.schedule.SessionInteractionType.TOGGLE_FAVORITE
+import nerd.tuxmobil.fahrplan.congress.schedule.observables.FahrplanParameter
 import nerd.tuxmobil.fahrplan.congress.schedule.observables.TimeTextViewParameter
 import nerd.tuxmobil.fahrplan.congress.sharing.SessionSharer
 import nerd.tuxmobil.fahrplan.congress.utils.ContentDescriptionFormatter
@@ -119,6 +122,7 @@ import nerd.tuxmobil.fahrplan.congress.utils.Font
 import nerd.tuxmobil.fahrplan.congress.utils.SessionPropertiesFormatter
 import nerd.tuxmobil.fahrplan.congress.utils.SessionPropertiesFormatting
 import nerd.tuxmobil.fahrplan.congress.utils.TypefaceFactory
+import kotlin.math.roundToInt
 
 class FahrplanFragment : Fragment(), MenuProvider {
 
@@ -132,6 +136,8 @@ class FahrplanFragment : Fragment(), MenuProvider {
 
         // Constants from LayoutCalculator
         private const val LAYOUT_CALCULATOR_DIVISOR = 5
+
+        private const val COMPACT_ROOM_TITLE_SIZE = 14f
     }
 
     private lateinit var postNotificationsPermissionRequestLauncher: ActivityResultLauncher<String>
@@ -163,6 +169,8 @@ class FahrplanFragment : Fragment(), MenuProvider {
 
     private var currentDayIndex = -1
     private var isFavoritesFilterEnabled = false
+    private var gridZoom = GridZoom()
+    private var displayedParameter: FahrplanParameter? = null
     private var isHorizontalScrollingProgressLineRequested = false
 
     override fun onAttach(context: Context) {
@@ -250,12 +258,14 @@ class FahrplanFragment : Fragment(), MenuProvider {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        observeViewModel()
         displayDensityScale = resources.displayMetrics.density
+        gridZoom = viewModel.readGridZoom(isLandscape = view.context.isLandscape())
+        observeViewModel()
 
         val roomScroller = view.requireViewByIdCompat<HorizontalScrollView>(R.id.roomScroller)
         val snapScroller = view.requireViewByIdCompat<HorizontalSnapScrollView>(R.id.horizScroller)
         snapScroller.setChildScroller(roomScroller)
+        snapScroller.requestColumnCount(gridZoom.columnCount)
         roomScroller.setOnTouchListener { _, _ -> true }
 
         onHorizontalScrollChangeListener = OnScrollChangedListener {
@@ -329,10 +339,12 @@ class FahrplanFragment : Fragment(), MenuProvider {
     @SuppressLint("InlinedApi")
     private fun observeViewModel() {
         viewModel.fahrplanParameter
-            .observe(this) { (scheduleData, useDeviceTimeZone) ->
+            .observe(this) { parameter ->
+                val (scheduleData, useDeviceTimeZone) = parameter
                 val hasSessions = scheduleData.allSessions.isNotEmpty()
+                displayedParameter = if (hasSessions) parameter else null
                 setNoScheduleViewVisible(!hasSessions, hasHiddenSessions = scheduleData.hasHiddenSessions)
-                viewModel.onViewEvent(OnScheduleDataReceived(Moment.now(), getNormalizedBoxHeight()))
+                requestTimes()
                 pendingCardShakes.update(scheduleData)
                 if (hasSessions) {
                     viewDay(scheduleData, useDeviceTimeZone)
@@ -466,6 +478,62 @@ class FahrplanFragment : Fragment(), MenuProvider {
         val lineView = layoutRoot.requireViewByIdCompat<View>(R.id.horizontalScrollingProgressLine)
         lineView.isInvisible = !isHorizontalScrollingProgressLineRequested || !hasRoomColumns
     }
+
+    private fun requestTimes() {
+        viewModel.onViewEvent(OnScheduleDataReceived(Moment.now(), getNormalizedBoxHeight(), calculateTimeTextHeight()))
+    }
+
+    private fun toggleOverview() {
+        val snapScroller = requireView().requireViewByIdCompat<HorizontalSnapScrollView>(R.id.horizScroller)
+        updateGridZoom(
+            if (gridZoom == GridZoom()) GridZoom.overviewOf(gridWidthDip = snapScroller.width / displayDensityScale)
+            else GridZoom()
+        )
+    }
+
+    /**
+     * Applies and persists the given [newGridZoom]. The time and the room at the given position
+     * in the vertical scroll view stay in place. Defaults to the top left corner of the grid.
+     */
+    private fun updateGridZoom(newGridZoom: GridZoom, focusX: Float? = null, focusY: Float = 0f) {
+        if (newGridZoom == gridZoom) return
+        val verticalScrollView = requireView().requireViewByIdCompat<NestedScrollView>(R.id.verticalScrollView)
+        val snapScroller = verticalScrollView.requireViewByIdCompat<HorizontalSnapScrollView>(R.id.horizScroller)
+        val formerBoxHeight = getNormalizedBoxHeight()
+        gridZoom = newGridZoom
+        viewModel.onViewEvent(OnGridZoomChange(requireContext().isLandscape(), newGridZoom))
+        updateMenuItems()
+
+        val parameter = displayedParameter
+        if (parameter == null || snapScroller.columnWidth == 0) {
+            snapScroller.requestColumnCount(newGridZoom.columnCount)
+            return
+        }
+
+        val gridFocusX = focusX?.let { it - snapScroller.leftInGrid } ?: 0f
+        val focusedColumn = (snapScroller.scrollX + gridFocusX) / snapScroller.columnWidth
+        snapScroller.requestColumnCount(newGridZoom.columnCount)
+        val lastColumnIndex = (parameter.scheduleData.roomCount - snapScroller.displayColumnCount).coerceAtLeast(0)
+        val columnIndex = (focusedColumn - gridFocusX / snapScroller.columnWidth).roundToInt().coerceIn(0, lastColumnIndex)
+        snapScroller.scrollToColumn(columnIndex, fast = true)
+
+        val focusedBox = (verticalScrollView.scrollY + focusY) / formerBoxHeight
+        val scrollY = (focusedBox * getNormalizedBoxHeight() - focusY).roundToInt().coerceAtLeast(0)
+        viewModel.preserveVerticalScrollPosition = true
+        renderedGridState.clear() // All sessions change their size.
+        requestTimes()
+        viewDay(parameter.scheduleData, parameter.useDeviceTimeZone)
+        verticalScrollView.doOnNextLayout {
+            verticalScrollView.scrollTo(0, scrollY)
+            verticalScrollView.post { verticalScrollView.scrollTo(0, scrollY) }
+        }
+    }
+
+    /**
+     * Horizontal position of the room columns next to the time column.
+     */
+    private val HorizontalSnapScrollView.leftInGrid: Int
+        get() = (parent as View).left
 
     /**
      * Updates the session data in the schedule view.
@@ -608,6 +676,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
                 sessionPropertiesFormatter = sessionPropertiesFormatter,
                 defaultBackgroundColorByTrackName = defaultBackgroundColorByTrackName,
                 favoriteBackgroundColorByTrackName = favoriteBackgroundColorByTrackName,
+                isCompact = gridZoom.isCompact(columnWidthDip = columnWidth / displayDensityScale),
             )
 
             val roomColumnView = ComposeView(context).apply {
@@ -644,9 +713,9 @@ class FahrplanFragment : Fragment(), MenuProvider {
                     )
                 }
             }
-            // The viewport shows max_cols columns. Derive it from the column width
+            // The viewport shows up to maxDisplayColumnCount columns. Derive it from the column width
             // because the scroller's own width might not be measured yet.
-            val maxColumns = resources.getInteger(R.integer.max_cols)
+            val maxColumns = horizontalScroller.maxDisplayColumnCount
             val viewportEnd = horizontalScroller.scrollX + columnWidth * maxColumns
             val roomStart = roomIndex * columnWidth
             // The scroll position can be transiently reset to 0 while the active column is
@@ -757,7 +826,12 @@ class FahrplanFragment : Fragment(), MenuProvider {
         roomNames: List<String>
     ) {
         roomTitlesRowLayout.removeAllViews()
-        val titleTextSize = resources.getInteger(R.integer.room_title_size).toFloat()
+        val defaultTitleTextSize = resources.getInteger(R.integer.room_title_size).toFloat()
+        val titleTextSize = if (gridZoom.isCompact(columnWidthDip = columnWidth / displayDensityScale)) {
+            defaultTitleTextSize.coerceAtMost(COMPACT_ROOM_TITLE_SIZE)
+        } else {
+            defaultTitleTextSize
+        }
         val params = LinearLayout.LayoutParams(columnWidth, WRAP_CONTENT, 1f).apply {
             gravity = CENTER
         }
@@ -886,6 +960,15 @@ class FahrplanFragment : Fragment(), MenuProvider {
         )
     }
 
+    /**
+     * Returns the height which is needed to show a time text in the time column.
+     */
+    private fun calculateTimeTextHeight(): Int {
+        val timeTextView = inflater.inflate(R.layout.schedule_time_column_time_text, null)
+            .requireViewByIdCompat<TextView>(R.id.schedule_time_column_time_text_view)
+        return timeTextView.lineHeight + timeTextView.paddingTop
+    }
+
     private val sessionPadding: Int
         get() {
             val factor = if (requireContext().isLandscape()) 8 else 10
@@ -893,7 +976,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
         }
 
     private fun getNormalizedBoxHeight(): Int {
-        return resources.getDimension(R.dimen.schedule_time_column_box_height).toInt()
+        return gridZoom.calculateBoxHeight(resources.getDimension(R.dimen.schedule_time_column_box_height).toInt())
     }
 
     private fun calculateSessionHeight(session: Session): Int {
@@ -926,6 +1009,11 @@ class FahrplanFragment : Fragment(), MenuProvider {
     }
 
     override fun onPrepareMenu(menu: Menu) {
+        menu.findItem(R.id.menu_item_overview)?.apply {
+            val isDefault = gridZoom == GridZoom()
+            setIcon(if (isDefault) R.drawable.ic_zoom_out else R.drawable.ic_zoom_in)
+            setTitle(if (isDefault) R.string.menu_item_title_show_overview else R.string.menu_item_title_show_default_size)
+        }
         menu.findItem(R.id.menu_item_favorites_filter)?.apply {
             setIcon(if (isFavoritesFilterEnabled) R.drawable.ic_star_filled else R.drawable.ic_star_outline)
             setTitle(
@@ -939,6 +1027,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
         when (menuItem.itemId) {
             R.id.menu_item_refresh -> viewModel.onViewEvent(OnRefreshClick)
             R.id.menu_item_favorites_filter -> viewModel.onViewEvent(OnFavoritesFilterToggle)
+            R.id.menu_item_overview -> toggleOverview()
             else -> return false
         }
         return true
@@ -1007,6 +1096,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
         sessionPropertiesFormatter: SessionPropertiesFormatting,
         defaultBackgroundColorByTrackName: Map<String?, Int>,
         favoriteBackgroundColorByTrackName: Map<String?, Int>,
+        isCompact: Boolean,
     ): RoomColumnData {
         // Prepare session data and spacings
         val sessionDataList = mutableListOf<SessionCardData>()
@@ -1092,6 +1182,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
                 innerHorizontalPadding = horizontalPadding / context.resources.displayMetrics.density,
                 innerVerticalPadding = verticalPadding / context.resources.displayMetrics.density,
                 cardHeight = heightDp,
+                isCompact = isCompact,
                 isFavorite = session.isFavorite,
                 hasAlarm = session.hasAlarm,
                 showBorder = showBorder,

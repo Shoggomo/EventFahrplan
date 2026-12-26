@@ -16,6 +16,8 @@
     <string name="menu_item_title_feedback">Feedback</string>
     <string name="menu_item_title_show_all_sessions">Show all sessions</string>
     <string name="menu_item_title_show_favorites_only">Show favorites only</string>
+    <string name="menu_item_title_show_overview">Show overview</string>
+    <string name="menu_item_title_show_default_size">Show default size</string>
     <string name="menu_item_title_navigate">Navigate</string>
     <string name="menu_item_title_refresh">Refresh</string>
     <string name="menu_item_title_schedule_changes" translatable="false">@string/schedule_changes</string>

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import nerd.tuxmobil.fahrplan.congress.BuildConfig
+import nerd.tuxmobil.fahrplan.congress.schedule.GridZoom
 import nerd.tuxmobil.fahrplan.congress.utils.AlarmToneConversion
 
 internal class DefaultSettingsRepository(
@@ -29,6 +30,9 @@ internal class DefaultSettingsRepository(
         private const val SHOW_SCHEDULE_UPDATE_DIALOG_ENABLED_KEY = "show_schedule_update_dialog"
         private const val SCHEDULE_CHANGES_FAVORITES_FILTER_ENABLED_KEY = "schedule_changes_favorites_filter"
         private const val SCHEDULE_FAVORITES_FILTER_ENABLED_KEY = "schedule_favorites_filter"
+        private const val SCHEDULE_ROW_HEIGHT_PERCENT_KEY = "schedule_row_height_percent"
+        private const val SCHEDULE_COLUMN_COUNT_KEY = "schedule_column_count"
+        private const val LANDSCAPE_KEY_SUFFIX = "_landscape"
         private const val SHOW_ON_LOCKSCREEN_ENABLED_KEY = "show_on_lockscreen"
         private const val SOCIAL_MEDIA_HASHTAGS_HANDLES_KEY = "social_media_hashtags_handles"
         private const val ENGELSYSTEM_URL_KEY = "preference_key_engelsystem_json_export_url"
@@ -93,6 +97,22 @@ internal class DefaultSettingsRepository(
     override fun setScheduleFavoritesFilter(enable: Boolean) {
         preferences.edit {
             putBoolean(SCHEDULE_FAVORITES_FILTER_ENABLED_KEY, enable)
+        }
+    }
+
+    override fun getScheduleGridZoom(isLandscape: Boolean): GridZoom {
+        val suffix = if (isLandscape) LANDSCAPE_KEY_SUFFIX else ""
+        return GridZoom(
+            rowHeightPercent = preferences.getInt(SCHEDULE_ROW_HEIGHT_PERCENT_KEY + suffix, GridZoom.DEFAULT_ROW_HEIGHT_PERCENT),
+            columnCount = preferences.getInt(SCHEDULE_COLUMN_COUNT_KEY + suffix, GridZoom.DEFAULT_COLUMN_COUNT),
+        )
+    }
+
+    override fun setScheduleGridZoom(isLandscape: Boolean, gridZoom: GridZoom) {
+        val suffix = if (isLandscape) LANDSCAPE_KEY_SUFFIX else ""
+        preferences.edit {
+            putInt(SCHEDULE_ROW_HEIGHT_PERCENT_KEY + suffix, gridZoom.rowHeightPercent)
+            putInt(SCHEDULE_COLUMN_COUNT_KEY + suffix, gridZoom.columnCount)
         }
     }
 

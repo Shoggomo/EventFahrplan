@@ -43,12 +43,15 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow.Companion.Ellipsis
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import nerd.tuxmobil.fahrplan.congress.R
 import nerd.tuxmobil.fahrplan.congress.commons.MultiDevicePreview
@@ -240,6 +243,10 @@ private fun SessionCardLayout(
     data: SessionCardData,
     shakeAlarmIconOnEnter: Boolean = false,
 ) {
+    if (data.isCompact) {
+        CompactSessionCardLayout(data, shakeAlarmIconOnEnter)
+        return
+    }
     Column(
         modifier = Modifier
             .padding(horizontal = dimensionResource(R.dimen.session_drawable_inner_padding))
@@ -381,11 +388,49 @@ private fun SessionCardLayout(
     }
 }
 
+/**
+ * Shows only the title in a small font size with as many lines as fit into the card.
+ */
+@Composable
+private fun CompactSessionCardLayout(
+    data: SessionCardData,
+    shakeAlarmIconOnEnter: Boolean,
+) {
+    val lineHeight = with(LocalDensity.current) { COMPACT_TITLE_LINE_HEIGHT.toDp() }
+    val maxLines = ((data.cardHeight - 3.dp) / lineHeight).toInt().coerceAtLeast(1)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, top = 1.dp, end = 2.dp),
+    ) {
+        Title(
+            modifier = Modifier.weight(1f),
+            property = data.title.copy(maxLines = maxLines),
+            textColor = colorResource(data.textColor),
+            style = EventFahrplanTheme.typography.sessionCardTitle.copy(
+                fontSize = COMPACT_TITLE_FONT_SIZE,
+                lineHeight = COMPACT_TITLE_LINE_HEIGHT,
+                hyphens = Hyphens.Auto,
+            ),
+        )
+        if (data.hasAlarm) {
+            AlarmIcon(
+                modifier = Modifier.size(16.dp),
+                shakeOnEnter = shakeAlarmIconOnEnter,
+            )
+        }
+    }
+}
+
+private val COMPACT_TITLE_FONT_SIZE = 11.sp
+private val COMPACT_TITLE_LINE_HEIGHT = 13.sp
+
 @Composable
 private fun Title(
     property: SessionProperty<String>,
     textColor: Color,
     modifier: Modifier = Modifier,
+    style: TextStyle = EventFahrplanTheme.typography.sessionCardTitle,
 ) {
     if (property.value.isNotEmpty()) {
         Text(
@@ -397,7 +442,7 @@ private fun Title(
             color = textColor,
             maxLines = property.maxLines,
             overflow = Ellipsis,
-            style = EventFahrplanTheme.typography.sessionCardTitle,
+            style = style,
         )
     }
 }

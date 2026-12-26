@@ -128,6 +128,24 @@ class TimeTextViewParameterTest {
         parameters[16].assert("04:00", isNow = false)
     }
 
+    @Test
+    fun `parametersOf merges segments up to the full hour if the text does not fit`() {
+        val moment = Moment.ofEpochMilli(1582969800000L) // February 29, 2020 09:50:00 AM GMT
+        val conference = Conference.ofSessions(listOf(createSession(moment, Duration.ofMinutes(100))))
+        val parameters = TimeTextViewParameter.parametersOf(
+            nowMoment = moment.plusMinutes(40),
+            conference = conference,
+            normalizedBoxHeight = 5,
+            useDeviceTimeZone = false,
+            minimumTextHeight = 40,
+        )
+        assertThat(parameters).containsExactly(
+            TimeTextViewParameter(height = 10, titleText = "", isNow = false),
+            TimeTextViewParameter(height = 60, titleText = "10:00", isNow = true),
+            TimeTextViewParameter(height = 30, titleText = "", isNow = false),
+        ).inOrder()
+    }
+
     private fun parametersOf(nowMoment: Moment, moment: Moment, duration: Duration): List<TimeTextViewParameter> {
         val session = createSession(moment, duration)
         val conference = Conference.ofSessions(listOf(session))

@@ -78,6 +78,23 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
     val columnIndex: Int
         get() = horizontalSnapScrollState.activeColumnIndex
 
+    /**
+     * The number of columns displayed at a time.
+     */
+    val displayColumnCount: Int
+        get() = horizontalSnapScrollState.displayColumnCount
+
+    private var requestedColumnCount = GridZoom.DEFAULT_COLUMN_COUNT
+
+    /**
+     * The upper limit for the number of columns displayed at a time.
+     */
+    val maxDisplayColumnCount: Int
+        get() = when (requestedColumnCount) {
+            GridZoom.DEFAULT_COLUMN_COUNT -> resources.getInteger(R.integer.max_cols)
+            else -> requestedColumnCount
+        }
+
     init {
         horizontalSnapScrollState = horizontalSnapScrollState.copy(
             logging = horizontalSnapScrollState.logging,
@@ -151,6 +168,18 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
         }
     }
 
+    /**
+     * Sets the number of columns to be displayed at a time.
+     * See [GridZoom.columnCount] for details.
+     */
+    fun requestColumnCount(columnCount: Int) {
+        val isChanged = requestedColumnCount != columnCount
+        requestedColumnCount = columnCount
+        if (isChanged && measuredWidth > 0) {
+            updateColumnDimensions()
+        }
+    }
+
     fun scrollToColumn(col: Int, fast: Boolean) {
         val scrollTo = horizontalSnapScrollState.calculateScrollToXPosition(col)
         logging.d(LOG_TAG, "scroll to col $col/$scrollTo ${getChildAt(0).measuredWidth}")
@@ -205,9 +234,12 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
             calculateDisplayColumnCount(
                 availablePixels = measuredWidth,
                 columnsCount = horizontalSnapScrollState.roomsCount,
-                maxColumnCountForLayout = resources.getInteger(R.integer.max_cols),
+                maxColumnCountForLayout = maxDisplayColumnCount,
                 densityScaleFactor = resources.displayMetrics.density,
-                minColumnWidthDip = resources.getInteger(R.integer.min_width_dip)
+                minColumnWidthDip = when (requestedColumnCount) {
+                    GridZoom.DEFAULT_COLUMN_COUNT -> resources.getInteger(R.integer.min_width_dip)
+                    else -> GridZoom.MIN_COLUMN_WIDTH_DIP
+                }
             )
         } else {
             1

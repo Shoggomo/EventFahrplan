@@ -6,7 +6,11 @@ import nerd.tuxmobil.fahrplan.congress.models.Session
 sealed interface FahrplanViewEvent {
     data object OnRefreshClick : FahrplanViewEvent
     data object OnConnectionAvailable : FahrplanViewEvent
-    data class OnScheduleDataReceived(val nowMoment: Moment, val normalizedBoxHeight: Int) : FahrplanViewEvent
+    data class OnScheduleDataReceived(
+        val nowMoment: Moment,
+        val normalizedBoxHeight: Int,
+        val minimumTimeTextHeight: Int = 0,
+    ) : FahrplanViewEvent
     data class OnToggleFavoriteClick(val session: Session) : FahrplanViewEvent
     data object OnAddAlarmsPermissionGranted : FahrplanViewEvent
     data class OnAddAlarmClick(val session: Session) : FahrplanViewEvent
@@ -18,6 +22,7 @@ sealed interface FahrplanViewEvent {
     data object OnDayRendered : FahrplanViewEvent
     data object OnFavoritesFilterToggle : FahrplanViewEvent
     data class OnDaySelect(val dayItemPosition: Int) : FahrplanViewEvent
+    data class OnGridZoomChange(val isLandscape: Boolean, val gridZoom: GridZoom) : FahrplanViewEvent
     data class OnSessionAlarmNotificationTapped(val dayIndex: Int, val sessionId: String, val normalizedBoxHeight: Int) : FahrplanViewEvent
     data object OnErrorMessageDismiss : FahrplanViewEvent
 }

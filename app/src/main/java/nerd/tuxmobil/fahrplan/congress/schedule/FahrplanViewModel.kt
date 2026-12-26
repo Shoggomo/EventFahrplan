@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import info.metadude.android.eventfahrplan.commons.logging.Logging
 import info.metadude.android.eventfahrplan.commons.temporal.Moment
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.delay
@@ -51,6 +52,7 @@ import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDaySelect
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDeleteAlarmClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnErrorMessageDismiss
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnFavoritesFilterToggle
+import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnGridZoomChange
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnNoAlarmTimePicked
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnRefreshClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnScheduleDataReceived
@@ -161,6 +163,7 @@ internal class FahrplanViewModel(
     val defaultAlarmTime = mutableDefaultAlarmTime.asStateFlow()
 
     private var pendingAlarmSession: Session? = null
+    private var fillTimesJob: Job? = null
 
     var preserveVerticalScrollPosition: Boolean = false
 
@@ -286,7 +289,7 @@ internal class FahrplanViewModel(
     fun onViewEvent(viewEvent: FahrplanViewEvent) = when (viewEvent) {
         OnRefreshClick -> requestScheduleUpdate(isUserRequest = true)
         OnConnectionAvailable -> requestScheduleAutoUpdate()
-        is OnScheduleDataReceived -> fillTimes(viewEvent.nowMoment, viewEvent.normalizedBoxHeight)
+        is OnScheduleDataReceived -> fillTimes(viewEvent.nowMoment, viewEvent.normalizedBoxHeight, viewEvent.minimumTimeTextHeight)
         is OnToggleFavoriteClick -> toggleFavorite(viewEvent.session)
         OnAddAlarmsPermissionGranted -> addAlarmWithChecks()
         is OnAddAlarmClick -> addAlarmWithChecks(viewEvent.session)
@@ -296,6 +299,7 @@ internal class FahrplanViewModel(
         is OnShareClick -> share(viewEvent.session)
         is OnShareToChaosflixClick -> shareToChaosflix(viewEvent.session)
         OnFavoritesFilterToggle -> toggleFavoritesFilter()
+        is OnGridZoomChange -> settingsRepository.setScheduleGridZoom(viewEvent.isLandscape, viewEvent.gridZoom)
         is OnDaySelect -> selectDay(viewEvent.dayItemPosition)
         is OnSessionAlarmNotificationTapped -> scrollToSession(viewEvent.dayIndex, viewEvent.sessionId, viewEvent.normalizedBoxHeight)
         OnDayRendered -> scrollToCurrentSession()
@@ -326,27 +330,34 @@ internal class FahrplanViewModel(
         }
     }
 
-    private fun fillTimes(nowMoment: Moment, normalizedBoxHeight: Int) {
-        launch {
+    private fun fillTimes(nowMoment: Moment, normalizedBoxHeight: Int, minimumTimeTextHeight: Int) {
+        // Stop the former observation because it would keep emitting rows with the former height.
+        fillTimesJob?.cancel()
+        fillTimesJob = viewModelScope.launch(executionContext.database) {
             repository.uncanceledSessionsForDayIndex.collectLatest { scheduleData ->
                 val sessions = scheduleData.allSessions
                 mutableTimeTextViewParameters.value = if (sessions.isEmpty()) {
                     emptyList()
                 } else {
-                    sessions.toTimeTextViewParameters(nowMoment, normalizedBoxHeight)
+                    sessions.toTimeTextViewParameters(nowMoment, normalizedBoxHeight, minimumTimeTextHeight)
                 }
             }
         }
     }
 
-    private fun List<Session>.toTimeTextViewParameters(nowMoment: Moment, normalizedBoxHeight: Int): List<TimeTextViewParameter> {
+    private fun List<Session>.toTimeTextViewParameters(
+        nowMoment: Moment,
+        normalizedBoxHeight: Int,
+        minimumTimeTextHeight: Int,
+    ): List<TimeTextViewParameter> {
         val useDeviceTimeZone = repository.readUseDeviceTimeZoneEnabled()
         val conference = Conference.ofSessions(this)
         return TimeTextViewParameter.parametersOf(
             nowMoment = nowMoment,
             conference = conference,
             normalizedBoxHeight = normalizedBoxHeight,
-            useDeviceTimeZone = useDeviceTimeZone
+            useDeviceTimeZone = useDeviceTimeZone,
+            minimumTextHeight = minimumTimeTextHeight,
         )
     }
 
@@ -356,6 +367,8 @@ internal class FahrplanViewModel(
             repository.updateFavorite(updatedSession)
         }
     }
+
+    fun readGridZoom(isLandscape: Boolean) = settingsRepository.getScheduleGridZoom(isLandscape)
 
     fun canAddAlarms(): Boolean {
         return sessionAlarmViewModelDelegate.canAddAlarms()

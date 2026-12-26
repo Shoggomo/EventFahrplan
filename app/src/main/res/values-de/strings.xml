@@ -16,6 +16,8 @@
     <string name="menu_item_title_feedback">Feedback</string>
     <string name="menu_item_title_show_all_sessions">Alle Veranstaltungen anzeigen</string>
     <string name="menu_item_title_show_favorites_only">Nur Favoriten anzeigen</string>
+    <string name="menu_item_title_show_overview">Übersicht anzeigen</string>
+    <string name="menu_item_title_show_default_size">Normale Größe anzeigen</string>
     <string name="menu_item_title_navigate">Navigiere</string>
     <string name="menu_item_title_refresh">Aktualisieren</string>
     <string name="menu_item_title_share_session">Beitrag teilen</string>

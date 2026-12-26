@@ -15,6 +15,7 @@ data class SessionCardData(
     val innerHorizontalPadding: Float,
     val innerVerticalPadding: Float,
     val cardHeight: Dp,
+    val isCompact: Boolean = false,
     val isFavorite: Boolean,
     val hasAlarm: Boolean,
     val showBorder: Boolean,

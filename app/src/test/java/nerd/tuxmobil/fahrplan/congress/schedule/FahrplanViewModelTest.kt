@@ -548,6 +548,26 @@ class FahrplanViewModelTest {
         }
 
         @Test
+        fun `OnScheduleDataReceived replaces the former row height for later schedule updates`() = runTest {
+            val session = Session(
+                sessionId = "session-01",
+                dateUTC = 1582963200000L, // February 29, 2020 08:00:00 AM GMT
+                duration = Duration.ofMinutes(15),
+                timeZoneOffset = ZoneOffset.UTC,
+            )
+            val scheduleDataFlow = MutableStateFlow(createScheduleData(session))
+            val viewModel = createViewModel(createRepository(uncanceledSessionsForDayIndexFlow = scheduleDataFlow))
+            viewModel.onViewEvent(OnScheduleDataReceived(nowMoment = mock(), normalizedBoxHeight = 42))
+            viewModel.onViewEvent(OnScheduleDataReceived(nowMoment = mock(), normalizedBoxHeight = 10))
+            viewModel.timeTextViewParameters.test {
+                assertThat(awaitItem().map { it.height }).containsExactly(30)
+                scheduleDataFlow.value = createScheduleData(session.copy(duration = Duration.ofMinutes(30)))
+                assertThat(awaitItem().map { it.height }).containsExactly(30, 30)
+                expectNoEvents()
+            }
+        }
+
+        @Test
         fun `OnScheduleDataReceived posts empty list to timeTextViewParameters property when all sessions get canceled`() = runTest {
             val session = Session(
                 sessionId = "session-01",
