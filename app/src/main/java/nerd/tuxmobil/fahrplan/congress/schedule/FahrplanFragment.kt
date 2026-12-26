@@ -267,6 +267,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
         snapScroller.setChildScroller(roomScroller)
         snapScroller.requestColumnCount(gridZoom.columnCount)
         roomScroller.setOnTouchListener { _, _ -> true }
+        view.requireViewByIdCompat<PinchScrollView>(R.id.verticalScrollView).onPinchListener = OnGridPinchListener()
 
         onHorizontalScrollChangeListener = OnScrollChangedListener {
             if (getView() != null) {
@@ -527,6 +528,63 @@ class FahrplanFragment : Fragment(), MenuProvider {
             verticalScrollView.scrollTo(0, scrollY)
             verticalScrollView.post { verticalScrollView.scrollTo(0, scrollY) }
         }
+    }
+
+    /**
+     * Stretches the rendered grid while the fingers are moved.
+     * The grid is only rendered with its new dimensions when the gesture ends.
+     */
+    private inner class OnGridPinchListener : PinchScrollView.OnPinchListener {
+
+        private val verticalScrollView
+            get() = requireView().requireViewByIdCompat<NestedScrollView>(R.id.verticalScrollView)
+        private val snapScroller
+            get() = requireView().requireViewByIdCompat<HorizontalSnapScrollView>(R.id.horizScroller)
+        private val roomScroller
+            get() = requireView().requireViewByIdCompat<HorizontalScrollView>(R.id.roomScroller)
+
+        private val maxColumnCount: Int
+            get() {
+                val roomCount = displayedParameter?.scheduleData?.roomCount ?: 1
+                val gridWidthDip = snapScroller.width / displayDensityScale
+                return (gridWidthDip / GridZoom.MIN_COLUMN_WIDTH_DIP).toInt().coerceIn(1, roomCount.coerceAtLeast(1))
+            }
+
+        override fun onPinch(gesture: PinchGesture) {
+            if (displayedParameter == null) return
+            verticalScrollView.getChildAt(0).apply {
+                pivotY = verticalScrollView.scrollY + gesture.focusY
+                scaleY = gridZoom.limitScaleY(gesture.scaleY)
+            }
+            val displayColumnCount = snapScroller.displayColumnCount.toFloat()
+            val minScaleX = (displayColumnCount / maxColumnCount).coerceAtMost(1f)
+            val columnsPivotX = snapScroller.scrollX + gesture.focusX - snapScroller.leftInGrid
+            listOf(snapScroller, roomScroller).forEach { scroller ->
+                scroller.getChildAt(0).apply {
+                    pivotX = columnsPivotX
+                    scaleX = gesture.scaleX.coerceIn(minScaleX, displayColumnCount)
+                }
+            }
+        }
+
+        override fun onPinchEnd(gesture: PinchGesture) {
+            onPinchCancel()
+            if (displayedParameter == null) return
+            val newGridZoom = gridZoom.scaledBy(
+                scaleX = gesture.scaleX,
+                scaleY = gesture.scaleY,
+                displayColumnCount = snapScroller.displayColumnCount,
+                maxColumnCount = maxColumnCount,
+            )
+            updateGridZoom(newGridZoom, focusX = gesture.focusX, focusY = gesture.focusY)
+        }
+
+        override fun onPinchCancel() {
+            verticalScrollView.getChildAt(0).scaleY = 1f
+            snapScroller.getChildAt(0).scaleX = 1f
+            roomScroller.getChildAt(0).scaleX = 1f
+        }
+
     }
 
     /**

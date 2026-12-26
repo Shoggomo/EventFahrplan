@@ -48,7 +48,7 @@
         </HorizontalScrollView>
     </LinearLayout>
 
-    <androidx.core.widget.NestedScrollView
+    <nerd.tuxmobil.fahrplan.congress.schedule.PinchScrollView
         android:id="@+id/verticalScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -108,7 +108,7 @@
             </RelativeLayout>
 
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+    </nerd.tuxmobil.fahrplan.congress.schedule.PinchScrollView>
 
     <androidx.compose.ui.platform.ComposeView
         android:id="@+id/alarm_time_picker_view"

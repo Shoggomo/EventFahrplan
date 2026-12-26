@@ -19,6 +19,18 @@ class GridZoomTest {
         assertThat(GridZoom(rowHeightPercent = rowHeightPercent).calculateBoxHeight(defaultBoxHeight)).isEqualTo(boxHeight)
     }
 
+    @ParameterizedTest(name = "scale {0}/{1} -> {2}%, {3} columns")
+    @CsvSource(
+        "1.0, 0.5, 50, 0", // columns are left to the layout
+        "0.5, 1.0, 100, 2",
+        "0.0, 0.0, 20, 4",
+        "9.0, 9.0, 150, 0",
+    )
+    fun `scaledBy zooms rows and columns within their limits`(scaleX: Float, scaleY: Float, rowHeightPercent: Int, columnCount: Int) {
+        val gridZoom = GridZoom().scaledBy(scaleX, scaleY, displayColumnCount = 1, maxColumnCount = 4)
+        assertThat(gridZoom).isEqualTo(GridZoom(rowHeightPercent, columnCount))
+    }
+
     @Test
     fun `isCompact returns true for low rows or narrow columns only`() {
         assertThat(GridZoom().isCompact(columnWidthDip = 140f)).isFalse()
