@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">40C3 Schedule</string>
+    <string name="app_name">40C3 Unofficial</string>
+    <string name="app_disclaimer">
+        This is an unofficial build of the &#8220;EventFahrplan&#8221; app with a favorites-only
+        schedule and favorites import. It is not provided or supported by the EventFahrplan
+        project or the Chaos Computer Club. Please do not report problems with this app to them.
+    </string>
     <string name="app_hardcoded_subtitle">
         December 27–30 2026, Messe Hamburg
     </string>

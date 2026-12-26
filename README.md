@@ -2,6 +2,11 @@
 
 # EventFahrplan
 
+> **Unofficial fork:** This branch builds the separate app "40C3 Unofficial"
+> (`io.github.shoggomo.congress.schedule`). It adds a favorites-only filter to the schedule grid and
+> imports favorites from the 40C3 web Fahrplan link. It is not supported by the EventFahrplan project.
+> Please do not report problems with it there.
+
 EventFahrplan is an open-source Android project that lets you create a branded schedule app for your
 event. Configure it with your schedule data, add your own branding, and publish to F-Droid or
 Google Play.

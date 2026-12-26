@@ -20,8 +20,14 @@ object TraceDroidEmailSender {
             return
         }
 
-        val appName = context.getString(R.string.app_name)
         val emailAddress = BuildConfig.TRACE_DROID_EMAIL_ADDRESS
+        if (emailAddress.isEmpty()) {
+            // Nobody receives crash reports, hence do not ask the user to send them.
+            TraceDroid.deleteStacktraceFiles()
+            return
+        }
+
+        val appName = context.getString(R.string.app_name)
         val dialogTitle = context.getString(
             R.string.trace_droid_dialog_title, appName
         )

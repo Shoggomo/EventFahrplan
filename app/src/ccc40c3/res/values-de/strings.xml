@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">40C3 Fahrplan</string>
+    <string name="app_name">40C3 Inoffiziell</string>
+    <string name="app_disclaimer">
+        Dies ist eine inoffizielle Version der &#8220;EventFahrplan&#8221; App mit Favoriten-Fahrplan
+        und Favoriten-Import. Sie wird weder vom EventFahrplan-Projekt noch vom Chaos Computer Club
+        angeboten oder unterstützt. Bitte melde Probleme mit dieser App nicht dort.
+    </string>
     <string name="app_hardcoded_subtitle">
         27.-30. Dezember 2026, Messe Hamburg
     </string>
