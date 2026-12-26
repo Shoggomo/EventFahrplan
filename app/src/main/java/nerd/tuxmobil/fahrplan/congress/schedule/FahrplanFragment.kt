@@ -555,6 +555,8 @@ class FahrplanFragment : Fragment(), MenuProvider {
             verticalScrollView.getChildAt(0).apply {
                 pivotY = verticalScrollView.scrollY + gesture.focusY
                 scaleY = gridZoom.limitScaleY(gesture.scaleY)
+                // Avoids a gap above the first row.
+                translationY = (verticalScrollView.scrollY - pivotY * (1 - scaleY)).coerceAtMost(0f)
             }
             val displayColumnCount = snapScroller.displayColumnCount.toFloat()
             val minScaleX = (displayColumnCount / maxColumnCount).coerceAtMost(1f)
@@ -563,6 +565,8 @@ class FahrplanFragment : Fragment(), MenuProvider {
                 scroller.getChildAt(0).apply {
                     pivotX = columnsPivotX
                     scaleX = gesture.scaleX.coerceIn(minScaleX, displayColumnCount)
+                    // Avoids a gap before the first column.
+                    translationX = (snapScroller.scrollX - pivotX * (1 - scaleX)).coerceAtMost(0f)
                 }
             }
         }
@@ -580,9 +584,14 @@ class FahrplanFragment : Fragment(), MenuProvider {
         }
 
         override fun onPinchCancel() {
-            verticalScrollView.getChildAt(0).scaleY = 1f
-            snapScroller.getChildAt(0).scaleX = 1f
-            roomScroller.getChildAt(0).scaleX = 1f
+            listOf(verticalScrollView, snapScroller, roomScroller).forEach { scroller ->
+                scroller.getChildAt(0).apply {
+                    scaleX = 1f
+                    scaleY = 1f
+                    translationX = 0f
+                    translationY = 0f
+                }
+            }
         }
 
     }
@@ -1024,7 +1033,8 @@ class FahrplanFragment : Fragment(), MenuProvider {
     private fun calculateTimeTextHeight(): Int {
         val timeTextView = inflater.inflate(R.layout.schedule_time_column_time_text, null)
             .requireViewByIdCompat<TextView>(R.id.schedule_time_column_time_text_view)
-        return timeTextView.lineHeight + timeTextView.paddingTop
+        val dividerHeight = resources.getDimensionPixelSize(R.dimen.schedule_horizontal_time_line_height)
+        return timeTextView.lineHeight + timeTextView.paddingTop + timeTextView.paddingBottom + dividerHeight
     }
 
     private val sessionPadding: Int
