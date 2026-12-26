@@ -12,5 +12,8 @@ sealed interface MainViewEvent {
     data class OnChangeStatisticsFavoritesFilterToggle(val enabled: Boolean) : MainViewEvent
     data object OnChangeStatisticsConfirm : MainViewEvent
     data object OnChangeStatisticsDismiss : MainViewEvent
+    data object OnFavoritesImportClick : MainViewEvent
+    data class OnFavoritesLinkReceived(val text: String) : MainViewEvent
+    data object OnFavoritesImportDismiss : MainViewEvent
     data object OnErrorMessageDismiss : MainViewEvent
 }

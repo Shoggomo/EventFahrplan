@@ -3,8 +3,10 @@ package nerd.tuxmobil.fahrplan.congress.schedule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import info.metadude.android.eventfahrplan.commons.logging.Logging
+import nerd.tuxmobil.fahrplan.congress.BuildConfig
 import nerd.tuxmobil.fahrplan.congress.applinks.SlugFactory
 import nerd.tuxmobil.fahrplan.congress.changes.statistic.ChangeStatisticsUiStateFactory
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesLinkParser
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage
 import nerd.tuxmobil.fahrplan.congress.repositories.AppExecutionContext
 import nerd.tuxmobil.fahrplan.congress.repositories.AppRepository
@@ -24,6 +26,7 @@ internal class MainViewModelFactory(
             ),
             errorMessageFactory = errorMessageFactory,
             slugFactory = SlugFactory(),
+            favoritesLinkParser = FavoritesLinkParser(BuildConfig.FAVORITES_LINK_CONFERENCE),
             executionContext = AppExecutionContext,
         ) as T
     }

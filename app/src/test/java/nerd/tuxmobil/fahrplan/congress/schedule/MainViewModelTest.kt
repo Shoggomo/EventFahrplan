@@ -21,6 +21,9 @@ import nerd.tuxmobil.fahrplan.congress.changes.statistic.ChangeStatisticsUiState
 import nerd.tuxmobil.fahrplan.congress.changes.statistic.ChangeStatisticsUiStateFactory
 import nerd.tuxmobil.fahrplan.congress.engelsystem.EngelsystemUriParsingResult.Error
 import nerd.tuxmobil.fahrplan.congress.engelsystem.EngelsystemUriParsingResult.Error.Type.HOST_MISSING
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesImportResult
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesImportUiState
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesLinkParser
 import nerd.tuxmobil.fahrplan.congress.models.Alarm
 import nerd.tuxmobil.fahrplan.congress.models.Meta
 import nerd.tuxmobil.fahrplan.congress.models.Session
@@ -46,6 +49,9 @@ import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatistics
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatisticsDismiss
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatisticsFavoritesFilterToggle
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnErrorMessageDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesImportClick
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesImportDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesLinkReceived
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnScreenCreated
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnSessionAlarmNotificationTapped
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnSessionItemClick
@@ -659,6 +665,48 @@ class MainViewModelTest {
         override val isSuccess: Boolean = false
     ) : ParseResult
 
+    @Nested
+    inner class FavoritesImport {
+
+        private val link = "https://fahrplan.events.ccc.de/congress/2026/fahrplan/favorites/#import=v1&c=40c3&ids=a%2Cb"
+
+        @Test
+        fun `OnFavoritesImportClick shows and OnFavoritesImportDismiss hides the link input`() = runTest {
+            val viewModel = createViewModel(createRepository())
+            viewModel.favoritesImportUiState.test {
+                assertThat(awaitItem()).isNull()
+                viewModel.onViewEvent(OnFavoritesImportClick)
+                assertThat(awaitItem()).isEqualTo(FavoritesImportUiState.LinkInput)
+                viewModel.onViewEvent(OnFavoritesImportDismiss)
+                assertThat(awaitItem()).isNull()
+            }
+        }
+
+        @Test
+        fun `OnFavoritesLinkReceived imports the sessions and posts the result`() = runTest {
+            val result = FavoritesImportResult.Imported(newCount = 1, alreadyFavoriteCount = 0, notFoundCount = 1)
+            val repository = createRepository()
+            whenever(repository.importFavorites(setOf("a", "b"))) doReturn result
+            val viewModel = createViewModel(repository)
+            viewModel.onViewEvent(OnFavoritesLinkReceived(link))
+            viewModel.favoritesImportUiState.test {
+                assertThat(awaitItem()).isEqualTo(FavoritesImportUiState.Result(result))
+            }
+        }
+
+        @Test
+        fun `OnFavoritesLinkReceived posts an error for unusable links`() = runTest {
+            val viewModel = createViewModel(createRepository())
+            viewModel.onViewEvent(OnFavoritesLinkReceived(link.replace("40c3", "39c3")))
+            viewModel.favoritesImportUiState.test {
+                assertThat(awaitItem()).isEqualTo(FavoritesImportUiState.Result(FavoritesImportResult.OtherConference("39c3")))
+                viewModel.onViewEvent(OnFavoritesLinkReceived("no link"))
+                assertThat(awaitItem()).isEqualTo(FavoritesImportUiState.Result(FavoritesImportResult.InvalidLink))
+            }
+        }
+
+    }
+
     private fun createRepository(
         loadScheduleStateFlow: Flow<LoadScheduleState> = emptyFlow(),
         engelsystemUriParsingErrorStateFlow: Flow<Error?> = emptyFlow(),
@@ -689,6 +737,7 @@ class MainViewModelTest {
         changeStatisticsUiStateFactory = changeStatisticsUiStateFactory,
         errorMessageFactory = errorMessageFactory,
         slugFactory = slugFactory,
+        favoritesLinkParser = FavoritesLinkParser("40c3"),
         executionContext = TestExecutionContext,
     )
 

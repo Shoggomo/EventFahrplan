@@ -15,6 +15,10 @@ import nerd.tuxmobil.fahrplan.congress.applinks.SlugFactory
 import nerd.tuxmobil.fahrplan.congress.changes.statistic.ChangeStatisticsUiState
 import nerd.tuxmobil.fahrplan.congress.changes.statistic.ChangeStatisticsUiStateFactory
 import nerd.tuxmobil.fahrplan.congress.dataconverters.toSessionsAppModel
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesImportResult
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesImportUiState
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesLinkParser
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesLinkParsingResult
 import nerd.tuxmobil.fahrplan.congress.models.Session
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage.SimpleMessage
@@ -39,6 +43,9 @@ import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatistics
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatisticsDismiss
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatisticsFavoritesFilterToggle
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnErrorMessageDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesImportClick
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesImportDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesLinkReceived
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnScreenCreated
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnSessionAlarmNotificationTapped
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnSessionItemClick
@@ -51,6 +58,7 @@ internal class MainViewModel(
     private val changeStatisticsUiStateFactory: ChangeStatisticsUiStateFactory,
     private val errorMessageFactory: ErrorMessage.Factory,
     private val slugFactory: SlugFactory,
+    private val favoritesLinkParser: FavoritesLinkParser,
     private val executionContext: ExecutionContext,
 ) : ViewModel() {
 
@@ -65,6 +73,12 @@ internal class MainViewModel(
 
     private val mutableChangeStatisticsUiState = MutableStateFlow<ChangeStatisticsUiState?>(null)
     val changeStatisticsUiState = mutableChangeStatisticsUiState.asStateFlow()
+
+    /**
+     * Emits the state of the favorites import dialog or `null` to hide it.
+     */
+    private val mutableFavoritesImportUiState = MutableStateFlow<FavoritesImportUiState?>(null)
+    val favoritesImportUiState = mutableFavoritesImportUiState.asStateFlow()
 
     private val mutableOpenSessionChanges = Channel<Unit>()
     val openSessionChanges = mutableOpenSessionChanges.receiveAsFlow()
@@ -114,6 +128,9 @@ internal class MainViewModel(
         is OnChangeStatisticsFavoritesFilterToggle -> onChangeStatisticsFavoritesFilterToggle(viewEvent.enabled)
         OnChangeStatisticsConfirm -> closeChangeStatisticsScreen(shouldOpenSessionChanges = true)
         OnChangeStatisticsDismiss -> closeChangeStatisticsScreen(shouldOpenSessionChanges = false)
+        OnFavoritesImportClick -> mutableFavoritesImportUiState.value = FavoritesImportUiState.LinkInput
+        is OnFavoritesLinkReceived -> importFavorites(viewEvent.text)
+        OnFavoritesImportDismiss -> mutableFavoritesImportUiState.value = null
         OnErrorMessageDismiss -> closeErrorMessageScreen()
     }
 
@@ -250,6 +267,17 @@ internal class MainViewModel(
                     mutableOpenSessionDetails.sendOneTimeEvent(Unit)
                 }
             }
+        }
+    }
+
+    private fun importFavorites(text: String) {
+        launch {
+            val result = when (val parsingResult = favoritesLinkParser.parse(text)) {
+                is FavoritesLinkParsingResult.Parsed -> repository.importFavorites(parsingResult.sessionIds)
+                is FavoritesLinkParsingResult.OtherConference -> FavoritesImportResult.OtherConference(parsingResult.conference)
+                FavoritesLinkParsingResult.Invalid -> FavoritesImportResult.InvalidLink
+            }
+            mutableFavoritesImportUiState.value = FavoritesImportUiState.Result(result)
         }
     }
 

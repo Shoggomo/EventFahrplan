@@ -5,6 +5,7 @@ import android.app.ProgressDialog
 import android.content.Context
 import android.content.Intent
 import android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+import android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
 import android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
 import android.os.Bundle
 import android.view.Menu
@@ -52,6 +53,7 @@ import nerd.tuxmobil.fahrplan.congress.extensions.showToast
 import nerd.tuxmobil.fahrplan.congress.extensions.withExtras
 import nerd.tuxmobil.fahrplan.congress.favorites.FavoritesActivity
 import nerd.tuxmobil.fahrplan.congress.favorites.FavoritesFragment
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesImportDialog
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage.TitledMessage
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessageScreen
@@ -64,6 +66,9 @@ import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatistics
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatisticsDismiss
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnChangeStatisticsFavoritesFilterToggle
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnErrorMessageDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesImportClick
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesImportDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnFavoritesLinkReceived
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnScreenCreated
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnSessionAlarmNotificationTapped
 import nerd.tuxmobil.fahrplan.congress.schedule.MainViewEvent.OnSessionItemClick
@@ -173,6 +178,21 @@ class MainActivity : BaseActivity(),
         onScheduleUpdateNotificationTapped(intent)
         viewModel.onViewEvent(OnScreenCreated(NotificationHelper(this).notificationsEnabled))
         window.decorView.post { handleAppLink(intent) }
+        if (savedInstanceState == null) {
+            handleSharedText(intent)
+        }
+    }
+
+    /**
+     * Imports favorites from a link which has been shared from another app. The former intent is
+     * delivered again when the app is opened from the list of recent apps. This must be ignored.
+     */
+    private fun handleSharedText(intent: Intent) {
+        val isLaunchedFromHistory = intent.flags and FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (intent.action == Intent.ACTION_SEND && !isLaunchedFromHistory) {
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+            viewModel.onViewEvent(OnFavoritesLinkReceived(text))
+        }
     }
 
     private fun handleAppLink(intent: Intent) {
@@ -225,6 +245,19 @@ class MainActivity : BaseActivity(),
                 state?.let { ScheduleChangeStatistics(it) }
             }
         }
+        viewModel.favoritesImportUiState.observe(this) { state ->
+            requireViewByIdCompat<ComposeView>(R.id.favorites_import_view).setContent {
+                state?.let {
+                    EventFahrplanTheme {
+                        FavoritesImportDialog(
+                            uiState = it,
+                            onImport = { link -> viewModel.onViewEvent(OnFavoritesLinkReceived(link)) },
+                            onDismiss = { viewModel.onViewEvent(OnFavoritesImportDismiss) },
+                        )
+                    }
+                }
+            }
+        }
         viewModel.openSessionChanges.observe(this) {
             openSessionChanges()
         }
@@ -264,6 +297,7 @@ class MainActivity : BaseActivity(),
         onSessionAlarmNotificationTapped(intent)
         onScheduleUpdateNotificationTapped(intent)
         handleAppLink(intent)
+        handleSharedText(intent)
     }
 
     private fun onSessionAlarmNotificationTapped(intent: Intent) {
@@ -317,6 +351,7 @@ class MainActivity : BaseActivity(),
             R.id.menu_item_search -> openSearch()
             R.id.menu_item_schedule_changes -> openSessionChanges()
             R.id.menu_item_favorites -> openFavorites()
+            R.id.menu_item_import_favorites -> viewModel.onViewEvent(OnFavoritesImportClick)
             else -> return false
         }
         return true

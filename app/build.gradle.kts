@@ -112,6 +112,7 @@ android {
             buildConfigField("String", "F_DROID_URL", """""""")
             buildConfigField("String", "SCHEDULE_URL", """"https://metadude.uber.space/40c3/schedule.v2.json"""")
             buildConfigField("String", "SCHEDULE_FILE_FORMAT", """"schedule_v2_json"""")
+            buildConfigField("String", "FAVORITES_LINK_CONFERENCE", """"40c3"""")
             buildConfigField("String", "EVENT_URL", """""""")
             buildConfigField("String", "EVENT_WEBSITE_URL", """"https://events.ccc.de/congress/2026/"""")
             buildConfigField("String", "EVENT_POSTAL_ADDRESS", """"Messeplatz 1, 20357 Hamburg"""")

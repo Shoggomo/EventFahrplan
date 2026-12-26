@@ -13,6 +13,7 @@ data class Settings(
     val alarmTime: Int = 10,
     val isShowScheduleUpdateDialogEnabled: Boolean = true,
     val isScheduleChangesFavoritesFilterEnabled: Boolean = false,
+    val isScheduleFavoritesFilterEnabled: Boolean = false,
     val isShowOnLockscreenEnabled: Boolean = true,
     val socialMediaHashtagsHandles: String = "",
 

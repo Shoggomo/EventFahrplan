@@ -14,6 +14,8 @@
     <string name="menu_item_title_delete_all">Alle löschen</string>
     <string name="menu_item_title_favorites">Favoriten</string>
     <string name="menu_item_title_feedback">Feedback</string>
+    <string name="menu_item_title_show_all_sessions">Alle Veranstaltungen anzeigen</string>
+    <string name="menu_item_title_show_favorites_only">Nur Favoriten anzeigen</string>
     <string name="menu_item_title_navigate">Navigiere</string>
     <string name="menu_item_title_refresh">Aktualisieren</string>
     <string name="menu_item_title_share_session">Beitrag teilen</string>
@@ -58,6 +60,8 @@
     <string name="day">Tag</string>
     <string name="fahrplan">Fahrplan</string>
     <string name="schedule_generated_by">Fahrplan erzeugt von: <xliff:g example="pretalx" id="name">%1$s</xliff:g>, <xliff:g example="2024.1.0" id="version">%2$s</xliff:g></string>
+    <string name="schedule_no_favorites_title">Keine Favoriten an diesem Tag</string>
+    <string name="schedule_no_favorites_subtitle">Tippe oben auf den Stern, um alle Veranstaltungen zu sehen</string>
     <string name="schedule_no_schedule_data_title">Noch kein Fahrplan zum Anzeigen</string>
     <string name="schedule_no_schedule_data_subtitle">Bitte versuche es später nochmal</string>
     <string name="appVersion">App Version: <xliff:g example="1.40.2" id="appVersion">%s</xliff:g></string>
@@ -135,6 +139,26 @@
     <string name="day_separator_content_description">Tag <xliff:g example="2" id="day_of_congress">%1$d</xliff:g>, <xliff:g example="29. December 2014" id="date_of_congress_day">%2$s</xliff:g></string>
     <string name="dlg_delete_all_favorites">Alle Favoriten löschen?</string>
     <string name="dlg_delete_all_favorites_delete_all">Alle löschen</string>
+
+    <!-- Favorites import -->
+    <string name="favorites_import_title">Favoriten importieren</string>
+    <string name="favorites_import_action">Importieren</string>
+    <string name="favorites_import_message">Füge den Favoriten-Link aus dem Web-Fahrplan ein. Vorhandene Favoriten bleiben erhalten.</string>
+    <string name="favorites_import_error_invalid_link">Das ist kein gültiger Favoriten-Link. Bitte verwende den vollständigen Import-Link von der Favoriten-Seite des Web-Fahrplans.</string>
+    <string name="favorites_import_error_other_conference">Dieser Link gehört zu einer anderen Veranstaltung (<xliff:g example="39c3" id="link_conference">%1$s</xliff:g>). Diese App importiert nur Favoriten für <xliff:g example="40c3" id="app_conference">%2$s</xliff:g>.</string>
+    <string name="favorites_import_error_schedule_not_loaded">Der Fahrplan wurde noch nicht geladen. Bitte lade den Fahrplan und importiere den Link erneut.</string>
+    <plurals name="favorites_import_new">
+        <item quantity="one"><xliff:g example="1" id="count">%d</xliff:g> Favorit importiert.</item>
+        <item quantity="other"><xliff:g example="3" id="count">%d</xliff:g> Favoriten importiert.</item>
+    </plurals>
+    <plurals name="favorites_import_already_favorite">
+        <item quantity="one"><xliff:g example="1" id="count">%d</xliff:g> Veranstaltung war bereits ein Favorit.</item>
+        <item quantity="other"><xliff:g example="3" id="count">%d</xliff:g> Veranstaltungen waren bereits Favoriten.</item>
+    </plurals>
+    <plurals name="favorites_import_not_found">
+        <item quantity="one"><xliff:g example="1" id="count">%d</xliff:g> Veranstaltung wurde nicht im Fahrplan gefunden.</item>
+        <item quantity="other"><xliff:g example="3" id="count">%d</xliff:g> Veranstaltungen wurden nicht im Fahrplan gefunden.</item>
+    </plurals>
 
     <string name="share_error_activity_not_found">Keine passende App installiert.</string>
     <string name="app_chooser_title">Öffnen mit</string>

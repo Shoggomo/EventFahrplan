@@ -96,6 +96,7 @@ import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDayRendered
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDaySelect
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDeleteAlarmClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnErrorMessageDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnFavoritesFilterToggle
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnNoAlarmTimePicked
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnRefreshClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnScheduleDataReceived
@@ -157,9 +158,11 @@ class FahrplanFragment : Fragment(), MenuProvider {
     private val renderedRoomHashByRoomName = mutableMapOf<String, Int>()
     private val deferredRoomColumnRenderers = mutableMapOf<String, () -> Unit>()
     private val renderedAlarmState = RenderedAlarmState()
+    private val renderedGridState = RenderedGridState()
     private val pendingCardShakes = PendingCardShakes()
 
     private var currentDayIndex = -1
+    private var isFavoritesFilterEnabled = false
     private var isHorizontalScrollingProgressLineRequested = false
 
     override fun onAttach(context: Context) {
@@ -328,7 +331,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
         viewModel.fahrplanParameter
             .observe(this) { (scheduleData, useDeviceTimeZone) ->
                 val hasSessions = scheduleData.allSessions.isNotEmpty()
-                setNoScheduleViewVisible(!hasSessions)
+                setNoScheduleViewVisible(!hasSessions, hasHiddenSessions = scheduleData.hasHiddenSessions)
                 viewModel.onViewEvent(OnScheduleDataReceived(Moment.now(), getNormalizedBoxHeight()))
                 pendingCardShakes.update(scheduleData)
                 if (hasSessions) {
@@ -347,6 +350,10 @@ class FahrplanFragment : Fragment(), MenuProvider {
         viewModel.dayMenuParameter.observe(this) { parameter ->
             buildNavigationMenu(parameter.dayMenuEntries)
             updateNavigationMenuSelection(numDays = parameter.dayMenuEntries.size, dayIndex = parameter.displayDayIndex)
+        }
+        viewModel.favoritesFilterEnabled.observe(this) { isEnabled ->
+            isFavoritesFilterEnabled = isEnabled
+            updateMenuItems()
         }
         viewModel.showHorizontalScrollingProgressLine.observe(this) { shouldShow ->
             updateHorizontalScrollingProgressLine(shouldShow)
@@ -506,6 +513,7 @@ class FahrplanFragment : Fragment(), MenuProvider {
         renderedRoomHashByRoomName.clear()
         deferredRoomColumnRenderers.clear()
         renderedAlarmState.clear()
+        renderedGridState.clear()
         currentDayIndex = -1
         // Reset the active column so returning sessions are rendered starting with the first room.
         horizontalScroller.scrollToColumn(0, fast = true)
@@ -546,7 +554,10 @@ class FahrplanFragment : Fragment(), MenuProvider {
         val defaultBackgroundColorByTrackName = TrackBackgrounds.getTrackNameBackgroundColorDefaultPairs(context)
         val favoriteBackgroundColorByTrackName = TrackBackgrounds.getTrackNameBackgroundColorFavoritePairs(context)
 
-        val willClear = currentDayIndex != scheduleData.dayIndex || columnsLayout.childCount != roomDataList.size
+        // Room columns can only be reused if they stay at the same position and if the time axis starts
+        // at the same time. This is not given when the favorites filter is toggled.
+        val isGridChanged = renderedGridState.update(scheduleData.roomNames, conference.firstSessionStartsAt)
+        val willClear = currentDayIndex != scheduleData.dayIndex || columnsLayout.childCount != roomDataList.size || isGridChanged
         logging.report(LOG_TAG, buildString {
             append("addRoomColumns.entry: ")
             append("thread=${Thread.currentThread().name}, ")
@@ -560,11 +571,14 @@ class FahrplanFragment : Fragment(), MenuProvider {
 
         // Remove room columns when you change day.
         // Fixes https://github.com/EventFahrplan/EventFahrplan/issues/783
-        if (currentDayIndex != scheduleData.dayIndex || columnsLayout.childCount != roomDataList.size) {
+        if (willClear) {
             columnsLayout.removeAllViews()
             renderedRoomHashByRoomName.clear()
             deferredRoomColumnRenderers.clear()
             renderedAlarmState.clear()
+            if (horizontalScroller.columnIndex > roomDataList.lastIndex) {
+                horizontalScroller.scrollToColumn(roomDataList.lastIndex, fast = true)
+            }
         }
 
         currentDayIndex = scheduleData.dayIndex
@@ -911,9 +925,20 @@ class FahrplanFragment : Fragment(), MenuProvider {
         menuInflater.inflate(R.menu.fahrplan_menu, menu)
     }
 
+    override fun onPrepareMenu(menu: Menu) {
+        menu.findItem(R.id.menu_item_favorites_filter)?.apply {
+            setIcon(if (isFavoritesFilterEnabled) R.drawable.ic_star_filled else R.drawable.ic_star_outline)
+            setTitle(
+                if (isFavoritesFilterEnabled) R.string.menu_item_title_show_all_sessions
+                else R.string.menu_item_title_show_favorites_only
+            )
+        }
+    }
+
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
         when (menuItem.itemId) {
             R.id.menu_item_refresh -> viewModel.onViewEvent(OnRefreshClick)
+            R.id.menu_item_favorites_filter -> viewModel.onViewEvent(OnFavoritesFilterToggle)
             else -> return false
         }
         return true
@@ -937,10 +962,20 @@ class FahrplanFragment : Fragment(), MenuProvider {
         requireContext().showToast(R.string.alarms_disabled_schedule_exact_alarm_permission_missing, showShort = false)
     }
 
-    private fun setNoScheduleViewVisible(visible: Boolean) {
-        requireView()
-            .requireViewByIdCompat<View>(R.id.schedule_no_content_view)
-            .isVisible = visible
+    /**
+     * Toggles the visibility of the view which is shown instead of the schedule grid. Its text
+     * depends on whether there are no sessions at all or if they are hidden by the favorites filter.
+     */
+    private fun setNoScheduleViewVisible(visible: Boolean, hasHiddenSessions: Boolean) {
+        val noContentView = requireView().requireViewByIdCompat<View>(R.id.schedule_no_content_view)
+        noContentView.isVisible = visible
+        noContentView.requireViewByIdCompat<TextView>(R.id.schedule_no_content_title_view).apply {
+            setText(if (hasHiddenSessions) R.string.schedule_no_favorites_title else R.string.schedule_no_schedule_data_title)
+            val drawable = if (hasHiddenSessions) R.drawable.no_favorites else R.drawable.no_schedule
+            setCompoundDrawablesWithIntrinsicBounds(0, drawable, 0, 0)
+        }
+        noContentView.requireViewByIdCompat<TextView>(R.id.schedule_no_content_subtitle_view)
+            .setText(if (hasHiddenSessions) R.string.schedule_no_favorites_subtitle else R.string.schedule_no_schedule_data_subtitle)
     }
 
     private inner class OnDaySelectedListener(private val numDays: Int) : OnNavigationListener {

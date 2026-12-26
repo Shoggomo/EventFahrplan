@@ -20,6 +20,8 @@ interface SettingsRepository {
     fun setShowScheduleUpdateDialog(enable: Boolean)
     fun isScheduleChangesFavoritesFilterEnabled(): Boolean
     fun setScheduleChangesFavoritesFilter(enable: Boolean)
+    fun isScheduleFavoritesFilterEnabled(): Boolean
+    fun setScheduleFavoritesFilter(enable: Boolean)
     fun isShowOnLockscreenEnabled(): Boolean
     fun setShowOnLockscreen(enable: Boolean)
     fun getAlarmTone(): Uri?

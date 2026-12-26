@@ -30,6 +30,7 @@ import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage.SimpleMessage
 import nerd.tuxmobil.fahrplan.congress.net.errors.ErrorMessage.TitledMessage
 import nerd.tuxmobil.fahrplan.congress.notifications.NotificationHelper
+import nerd.tuxmobil.fahrplan.congress.preferences.Settings
 import nerd.tuxmobil.fahrplan.congress.preferences.SettingsRepository
 import nerd.tuxmobil.fahrplan.congress.repositories.AppRepository
 import nerd.tuxmobil.fahrplan.congress.repositories.LoadScheduleState
@@ -49,6 +50,7 @@ import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDayRendered
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDaySelect
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDeleteAlarmClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnErrorMessageDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnFavoritesFilterToggle
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnNoAlarmTimePicked
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnRefreshClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnScheduleDataReceived
@@ -72,10 +74,12 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import org.threeten.bp.ZoneOffset
 
 @ExtendWith(MainDispatcherTestExtension::class)
@@ -400,6 +404,62 @@ class FahrplanViewModelTest {
                 assertThat(awaitItem()).isNull()
                 expectNoEvents()
             }
+        }
+
+    }
+
+    @Nested
+    inner class FavoritesFilter {
+
+        @Test
+        fun `errorMessage is not posted when all sessions are hidden by the favorites filter`() = runTest {
+            val scheduleData = ScheduleData(0, emptyList(), hasHiddenSessions = true)
+            val viewModel = createViewModel(createRepository(uncanceledSessionsForDayIndexFlow = flowOf(scheduleData)))
+            viewModel.errorMessage.test {
+                assertThat(awaitItem()).isNull()
+            }
+            viewModel.fahrplanParameter.test {
+                assertThat(awaitItem().scheduleData).isEqualTo(scheduleData)
+            }
+        }
+
+        @Test
+        fun `OnFavoritesFilterToggle persists the inverted value`() {
+            val repository = createRepository()
+            whenever(repository.readScheduleFavoritesFilterEnabled()) doReturn true
+            createViewModel(repository).onViewEvent(OnFavoritesFilterToggle)
+            verifyInvokedOnce(repository).updateScheduleFavoritesFilterEnabled(false)
+        }
+
+        @Test
+        fun `OnSessionAlarmNotificationTapped disables the filter and scrolls to a hidden session`() = runTest {
+            val filtered = ScheduleData(
+                dayIndex = 1,
+                roomDataList = listOf(RoomData("Room B", listOf(Session("favorite", roomName = "Room B")))),
+                hasHiddenSessions = true,
+            )
+            val unfiltered = ScheduleData(
+                dayIndex = 1,
+                roomDataList = listOf(RoomData("Room A", listOf(Session("hidden", roomName = "Room A")))) + filtered.roomDataList,
+            )
+            val scheduleDataFlow = MutableStateFlow(filtered)
+            val repository = createRepository(uncanceledSessionsForDayIndexFlow = scheduleDataFlow)
+            whenever(repository.loadUncanceledSessionsForDayIndex()) doAnswer { scheduleDataFlow.value }
+            whenever(repository.updateScheduleFavoritesFilterEnabled(false)) doAnswer { scheduleDataFlow.value = unfiltered }
+            val viewModel = createViewModel(repository)
+            viewModel.onViewEvent(OnSessionAlarmNotificationTapped(dayIndex = 1, sessionId = "hidden", normalizedBoxHeight = 42))
+            viewModel.scrollToSessionParameter.test {
+                assertThat(awaitItem()).isEqualTo(ScrollToSessionParameter(sessionId = "hidden", verticalPosition = 0, roomIndex = 0))
+            }
+        }
+
+        @Test
+        fun `OnSessionAlarmNotificationTapped keeps the filter enabled for a favorite session`() {
+            val scheduleData = createScheduleData("session-02", isFavorite = true).copy(hasHiddenSessions = true)
+            val repository = createRepository(loadUncanceledSessionsForDayIndex = scheduleData)
+            val viewModel = createViewModel(repository)
+            viewModel.onViewEvent(OnSessionAlarmNotificationTapped(dayIndex = 1, sessionId = "session-02", normalizedBoxHeight = 42))
+            verifyInvokedNever(repository).updateScheduleFavoritesFilterEnabled(any())
         }
 
     }
@@ -934,6 +994,7 @@ class FahrplanViewModelTest {
 
     private fun createSettingsRepository() = mock<SettingsRepository> {
         on { getSocialMediaHashtagsHandles() } doReturn ""
+        on { settingsStream } doReturn flowOf(Settings(alarmTone = null))
     }
 
     private fun createViewModel(

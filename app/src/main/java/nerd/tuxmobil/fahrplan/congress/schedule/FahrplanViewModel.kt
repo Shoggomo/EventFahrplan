@@ -18,9 +18,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import nerd.tuxmobil.fahrplan.congress.alarms.AlarmServices
 import nerd.tuxmobil.fahrplan.congress.alarms.SessionAlarmViewModelDelegate
 import nerd.tuxmobil.fahrplan.congress.dataconverters.toNumDays
@@ -48,6 +50,7 @@ import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDayRendered
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDaySelect
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnDeleteAlarmClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnErrorMessageDismiss
+import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnFavoritesFilterToggle
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnNoAlarmTimePicked
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnRefreshClick
 import nerd.tuxmobil.fahrplan.congress.schedule.FahrplanViewEvent.OnScheduleDataReceived
@@ -65,6 +68,7 @@ import nerd.tuxmobil.fahrplan.congress.sharing.JsonSessionFormat
 import nerd.tuxmobil.fahrplan.congress.sharing.SimpleSessionFormat
 import nerd.tuxmobil.fahrplan.congress.utils.FahrplanMisc
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 internal class FahrplanViewModel(
 
@@ -89,6 +93,7 @@ internal class FahrplanViewModel(
     private companion object {
         const val LOG_TAG = "FahrplanViewModel"
         val PROGRESS_BAR_HIDING_DELAY = 100.milliseconds
+        val UNFILTERED_SCHEDULE_TIMEOUT = 1.seconds
     }
 
     private var sessionAlarmViewModelDelegate: SessionAlarmViewModelDelegate =
@@ -104,6 +109,10 @@ internal class FahrplanViewModel(
 
     private val mutableFahrplanParameter = MutableStateFlow<FahrplanParameter?>(null)
     val fahrplanParameter = mutableFahrplanParameter.asStateFlow().filterNotNull()
+
+    val favoritesFilterEnabled: Flow<Boolean> = settingsRepository.settingsStream
+        .map { it.isScheduleFavoritesFilterEnabled }
+        .distinctUntilChanged()
 
     private val mutableErrorMessage = MutableStateFlow<TitledMessage?>(null)
     val errorMessage = mutableErrorMessage.asStateFlow()
@@ -196,7 +205,7 @@ internal class FahrplanViewModel(
     private fun updateSchedule() {
         launch {
             repository.uncanceledSessionsForDayIndex.collectLatest { scheduleData ->
-                if (scheduleData.allSessions.isEmpty()) {
+                if (scheduleData.allSessions.isEmpty() && !scheduleData.hasHiddenSessions) {
                     val scheduleVersion = repository.readMeta().version
                     if (scheduleVersion.isNotEmpty()) {
                         val errorMessage = errorMessageFactory.getMessageForEmptySchedule(scheduleVersion)
@@ -286,6 +295,7 @@ internal class FahrplanViewModel(
         OnNoAlarmTimePicked -> onNoAlarmTimePicked()
         is OnShareClick -> share(viewEvent.session)
         is OnShareToChaosflixClick -> shareToChaosflix(viewEvent.session)
+        OnFavoritesFilterToggle -> toggleFavoritesFilter()
         is OnDaySelect -> selectDay(viewEvent.dayItemPosition)
         is OnSessionAlarmNotificationTapped -> scrollToSession(viewEvent.dayIndex, viewEvent.sessionId, viewEvent.normalizedBoxHeight)
         OnDayRendered -> scrollToCurrentSession()
@@ -407,6 +417,14 @@ internal class FahrplanViewModel(
         }
     }
 
+    private fun toggleFavoritesFilter() {
+        launch {
+            // The time axis might start at another time. The former scroll position is meaningless then.
+            preserveVerticalScrollPosition = false
+            repository.updateScheduleFavoritesFilterEnabled(!repository.readScheduleFavoritesFilterEnabled())
+        }
+    }
+
     private fun selectDay(dayItemPosition: Int) {
         launch {
             val dayIndex = repository.readDisplayDayIndex()
@@ -440,7 +458,10 @@ internal class FahrplanViewModel(
     private fun scrollToSession(dayIndex: Int, sessionId: String, boxHeight: Int) {
         launch {
             repository.updateDisplayDayIndex(dayIndex)
-            val scheduleData = repository.loadUncanceledSessionsForDayIndex()
+            var scheduleData = repository.loadUncanceledSessionsForDayIndex()
+            if (scheduleData.hasHiddenSessions && scheduleData.findSession(sessionId) == null) {
+                scheduleData = disableFavoritesFilter(sessionId)
+            }
             val sessions = scheduleData.allSessions
             if (sessions.isNotEmpty()) {
                 val session = scheduleData.findSession(sessionId)
@@ -457,6 +478,20 @@ internal class FahrplanViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Disables the favorites filter to make the session with the given [sessionId] visible.
+     * Waits until the unfiltered schedule is emitted, otherwise the view would scroll within the
+     * filtered schedule.
+     */
+    private suspend fun disableFavoritesFilter(sessionId: String): ScheduleData {
+        preserveVerticalScrollPosition = true // Do not scroll to the current time instead.
+        repository.updateScheduleFavoritesFilterEnabled(false)
+        withTimeoutOrNull(UNFILTERED_SCHEDULE_TIMEOUT) {
+            fahrplanParameter.first { it.scheduleData.findSession(sessionId) != null }
+        }
+        return repository.loadUncanceledSessionsForDayIndex()
     }
 
     private fun closeErrorMessageScreen() {

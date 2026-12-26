@@ -16,6 +16,7 @@ sealed interface FahrplanViewEvent {
     data class OnShareClick(val session: Session) : FahrplanViewEvent
     data class OnShareToChaosflixClick(val session: Session) : FahrplanViewEvent
     data object OnDayRendered : FahrplanViewEvent
+    data object OnFavoritesFilterToggle : FahrplanViewEvent
     data class OnDaySelect(val dayItemPosition: Int) : FahrplanViewEvent
     data class OnSessionAlarmNotificationTapped(val dayIndex: Int, val sessionId: String, val normalizedBoxHeight: Int) : FahrplanViewEvent
     data object OnErrorMessageDismiss : FahrplanViewEvent

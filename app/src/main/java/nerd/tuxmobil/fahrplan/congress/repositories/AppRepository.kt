@@ -11,6 +11,7 @@ import info.metadude.android.eventfahrplan.commons.temporal.Moment
 import info.metadude.android.eventfahrplan.database.extensions.toContentValue
 import info.metadude.android.eventfahrplan.database.extensions.toContentValues
 import info.metadude.android.eventfahrplan.database.models.ColumnStatistic
+import info.metadude.android.eventfahrplan.database.models.Favorite
 import info.metadude.android.eventfahrplan.database.repositories.AlarmsDatabaseRepository
 import info.metadude.android.eventfahrplan.database.repositories.FavoritesDatabaseRepository
 import info.metadude.android.eventfahrplan.database.repositories.MetaDatabaseRepository
@@ -63,6 +64,7 @@ import nerd.tuxmobil.fahrplan.congress.details.SessionDetailsRepository
 import nerd.tuxmobil.fahrplan.congress.engelsystem.EngelsystemUriParser
 import nerd.tuxmobil.fahrplan.congress.engelsystem.EngelsystemUriParsingResult
 import nerd.tuxmobil.fahrplan.congress.exceptions.AppExceptionHandler
+import nerd.tuxmobil.fahrplan.congress.favoritesimport.FavoritesImportResult
 import nerd.tuxmobil.fahrplan.congress.models.Alarm
 import nerd.tuxmobil.fahrplan.congress.models.ConferenceTimeFrame
 import nerd.tuxmobil.fahrplan.congress.models.ConferenceTimeFrame.Known
@@ -682,6 +684,7 @@ object AppRepository : SearchRepository,
      * Load all sessions for the currently configured day from the database which have not been
      * canceled and returns them as [ScheduleData]. Sessions without a room, e.g. those which
      * only take place at a location, are excluded because they cannot be placed in a room column.
+     * Only favorite sessions are included if the schedule favorites filter is enabled.
      * The contained list of sessions might be empty.
      */
     @WorkerThread
@@ -690,7 +693,15 @@ object AppRepository : SearchRepository,
         val sessions = loadUncanceledSessionsForDayIndex(dayIndex)
             .filter { it.roomName.isNotEmpty() }
             .toSessionsAppModel()
-        return sessionsTransformer.transformSessions(dayIndex, sessions)
+        val visibleSessions = when (readScheduleFavoritesFilterEnabled()) {
+            true -> sessions.filter { it.isFavorite }
+            false -> sessions
+        }
+        val scheduleData = sessionsTransformer.transformSessions(dayIndex, visibleSessions)
+        return when (visibleSessions.size < sessions.size) {
+            true -> scheduleData.copy(hasHiddenSessions = true)
+            false -> scheduleData
+        }
     }
 
     /**
@@ -890,6 +901,37 @@ object AppRepository : SearchRepository,
             refreshRoomStates()
             refreshUncanceledSessions()
         }
+    }
+
+    /**
+     * Adds the sessions with the given [sessionIds] to the favorites. Existing favorites are kept.
+     * Session IDs which are not part of the schedule or belong to canceled sessions are skipped.
+     */
+    @WorkerThread
+    fun importFavorites(sessionIds: Set<String>): FavoritesImportResult {
+        val sessions = loadSessionsForAllDays()
+        if (sessions.isEmpty()) {
+            return FavoritesImportResult.ScheduleNotLoaded
+        }
+        val matchingSessions = sessions.filter { it.sessionId in sessionIds && !it.changedIsCanceled }
+        val (alreadyFavoriteSessions, newFavoriteSessions) = matchingSessions.partition { it.isFavorite }
+        newFavoriteSessions.forEach { session ->
+            val values = Favorite(sessionId = session.sessionId, isFavorite = true).toContentValues()
+            favoritesDatabaseRepository.update(values, session.sessionId)
+        }
+        if (newFavoriteSessions.isNotEmpty()) {
+            refreshFavoriteSessions()
+            refreshChangedSessions()
+            refreshSessions()
+            refreshSelectedSession()
+            refreshRoomStates()
+            refreshUncanceledSessions()
+        }
+        return FavoritesImportResult.Imported(
+            newCount = newFavoriteSessions.size,
+            alreadyFavoriteCount = alreadyFavoriteSessions.size,
+            notFoundCount = sessionIds.size - matchingSessions.size,
+        )
     }
 
     @WorkerThread
@@ -1127,6 +1169,13 @@ object AppRepository : SearchRepository,
 
     fun updateScheduleChangesFavoritesFilterEnabled(enabled: Boolean) =
         settingsRepository.setScheduleChangesFavoritesFilter(enabled)
+
+    fun readScheduleFavoritesFilterEnabled() = settingsRepository.isScheduleFavoritesFilterEnabled()
+
+    fun updateScheduleFavoritesFilterEnabled(enabled: Boolean) {
+        settingsRepository.setScheduleFavoritesFilter(enabled)
+        refreshUncanceledSessions()
+    }
 
     fun readShowOnLockscreenEnabled() = settingsRepository.isShowOnLockscreenEnabled()
 

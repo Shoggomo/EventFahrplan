@@ -3,10 +3,12 @@ package nerd.tuxmobil.fahrplan.congress.models
 /**
  * Represents schedule data of one or multiple rooms for a single day specified by its [dayIndex].
  * Please pass rooms in [roomDataList] in the order in which they should be displayed.
+ * [hasHiddenSessions] is `true` if sessions of that day are left out by the favorites filter.
  */
 data class ScheduleData(
         val dayIndex: Int,
-        val roomDataList: List<RoomData>
+        val roomDataList: List<RoomData>,
+        val hasHiddenSessions: Boolean = false,
 ) {
 
     companion object {
