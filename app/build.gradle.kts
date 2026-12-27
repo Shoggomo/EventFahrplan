@@ -29,8 +29,8 @@ android {
     buildToolsVersion = config.versions.build.tools.get()
 
     defaultConfig {
-        versionCode = 200203
-        versionName = "2.0.2-unofficial.3"
+        versionCode = 200204
+        versionName = "2.0.2-unofficial.4"
         minSdk = config.versions.min.sdk.get().toInt()
         targetSdk = config.versions.target.sdk.get().toInt()
         base.archivesName = "Fahrplan-$versionName"

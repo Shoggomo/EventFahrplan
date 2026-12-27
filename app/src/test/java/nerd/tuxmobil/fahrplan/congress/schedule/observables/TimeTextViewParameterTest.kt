@@ -8,6 +8,8 @@ import nerd.tuxmobil.fahrplan.congress.schedule.Conference
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.threeten.bp.ZoneOffset
 import java.util.Locale
 import java.util.TimeZone
@@ -144,6 +146,25 @@ class TimeTextViewParameterTest {
             TimeTextViewParameter(height = 60, titleText = "10:00", isNow = true),
             TimeTextViewParameter(height = 30, titleText = "", isNow = false),
         ).inOrder()
+    }
+
+    @ParameterizedTest(name = "box height {0} -> {1}")
+    @CsvSource(
+        "20, 10:00 10:15 10:30 10:45", // 15 minutes are twice as high as the text
+        "19, 10:00 10:30",
+        "5, 10:00 10:30", // 30 minutes are as high as the text
+        "4, 10:00",
+    )
+    fun `parametersOf returns longer segments the smaller the box height is`(normalizedBoxHeight: Int, titleTexts: String) {
+        val moment = Moment.ofEpochMilli(1582970400000L) // February 29, 2020 10:00:00 AM GMT
+        val parameters = TimeTextViewParameter.parametersOf(
+            nowMoment = moment,
+            conference = Conference.ofSessions(listOf(createSession(moment, Duration.ofMinutes(60)))),
+            normalizedBoxHeight = normalizedBoxHeight,
+            useDeviceTimeZone = false,
+            minimumTextHeight = 30,
+        )
+        assertThat(parameters.map { it.titleText }).isEqualTo(titleTexts.split(" "))
     }
 
     private fun parametersOf(nowMoment: Moment, moment: Moment, duration: Duration): List<TimeTextViewParameter> {

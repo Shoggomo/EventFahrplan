@@ -24,7 +24,8 @@ internal data class TimeTextViewParameter @VisibleForTesting constructor(
 
     companion object {
 
-        private val SEGMENT_MINUTES = listOf(FIFTEEN_MINUTES, 30, 60)
+        private const val THIRTY_MINUTES = 30
+        private const val SIXTY_MINUTES = 60
 
         /**
          * Returns a list of parameters to be used to inflate and configure a time text view.
@@ -33,8 +34,9 @@ internal data class TimeTextViewParameter @VisibleForTesting constructor(
          * [FIFTEEN_MINUTES]. All segments for an event day look the same with an exception
          * for the time text view which matches the current system time (now).
          *
-         * If segments are too small to fit a text of [minimumTextHeight] then segments of 30 or
-         * 60 minutes are used which start at the half or full hour.
+         * If segments are less than twice as high as a text of [minimumTextHeight] then segments of
+         * 30 minutes are used to keep the time column readable. If these are too small to fit the text
+         * then segments of 60 minutes are used. Both start at the half or full hour.
          *
          * An event day can exceed midnight.
          */
@@ -48,9 +50,11 @@ internal data class TimeTextViewParameter @VisibleForTesting constructor(
             val parameters = mutableListOf<TimeTextViewParameter>()
             var sessionStartsAt = conference.firstSessionStartsAt
             var sessionStartsAtMinutes = sessionStartsAt.minuteOfDay
-            val segmentMinutes = SEGMENT_MINUTES
-                .firstOrNull { it * normalizedBoxHeight / TIME_GRID_MINIMUM_SEGMENT_HEIGHT >= minimumTextHeight }
-                ?: SEGMENT_MINUTES.last()
+            val segmentMinutes = when {
+                heightOf(FIFTEEN_MINUTES, normalizedBoxHeight) >= 2 * minimumTextHeight -> FIFTEEN_MINUTES
+                heightOf(THIRTY_MINUTES, normalizedBoxHeight) >= minimumTextHeight -> THIRTY_MINUTES
+                else -> SIXTY_MINUTES
+            }
             var timeSegment: TimeSegment
             val minutesToAdd = if (conference.spansMultipleDays) MINUTES_OF_ONE_DAY else 0
             val lastSessionEndsAtMinutes = conference.lastSessionEndsAt.minuteOfDay + minutesToAdd
@@ -61,7 +65,7 @@ internal data class TimeTextViewParameter @VisibleForTesting constructor(
                     (segmentMinutes - sessionStartsAtMinutes % segmentMinutes)
                         .coerceAtMost(lastSessionEndsAtMinutes - sessionStartsAtMinutes)
                 }
-                val height = minutes * normalizedBoxHeight / TIME_GRID_MINIMUM_SEGMENT_HEIGHT
+                val height = heightOf(minutes, normalizedBoxHeight)
                 timeSegment = TimeSegment.ofMoment(sessionStartsAt)
                 val isToday = nowMoment in conference.timeFrame
                 val isNow = isToday && timeSegment.isMatched(nowMoment, minutes)
@@ -77,6 +81,9 @@ internal data class TimeTextViewParameter @VisibleForTesting constructor(
             }
             return parameters
         }
+
+        private fun heightOf(minutes: Int, normalizedBoxHeight: Int) =
+            minutes * normalizedBoxHeight / TIME_GRID_MINIMUM_SEGMENT_HEIGHT
     }
 
 }
