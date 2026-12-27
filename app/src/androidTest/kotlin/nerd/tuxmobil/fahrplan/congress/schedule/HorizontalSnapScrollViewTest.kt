@@ -102,15 +102,23 @@ class HorizontalSnapScrollViewTest {
     }
 
     private fun View.swipe(fromX: Int, toX: Int, durationMillis: Long = 1000) {
-        touch(ACTION_DOWN, fromX)
-        touch(ACTION_MOVE, (fromX + toX) / 2, durationMillis / 2)
-        touch(ACTION_MOVE, toX, durationMillis)
-        touch(ACTION_UP, toX, durationMillis)
+        val downTime = SystemClock.uptimeMillis()
+        touch(ACTION_DOWN, fromX, downTime)
+        // The finger is considered as not moving if the time between two events is too long.
+        for (elapsedMillis in 10..durationMillis step 10) {
+            val x = fromX + (toX - fromX) * elapsedMillis / durationMillis
+            touch(ACTION_MOVE, x.toInt(), downTime, elapsedMillis)
+        }
+        touch(ACTION_UP, toX, downTime, durationMillis)
     }
 
-    private fun View.touch(action: Int, x: Int, delayMillis: Long = 0) {
-        val now = SystemClock.uptimeMillis()
-        val event = MotionEvent.obtain(now, now + delayMillis, action, x.toFloat(), HEIGHT / 2f, 0)
+    private fun View.touch(
+        action: Int,
+        x: Int,
+        downTime: Long = SystemClock.uptimeMillis(),
+        elapsedMillis: Long = 0,
+    ) {
+        val event = MotionEvent.obtain(downTime, downTime + elapsedMillis, action, x.toFloat(), HEIGHT / 2f, 0)
         dispatchTouchEvent(event)
         event.recycle()
     }
