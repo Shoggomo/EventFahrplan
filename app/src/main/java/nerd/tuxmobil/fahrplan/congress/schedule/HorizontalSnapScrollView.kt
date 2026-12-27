@@ -35,6 +35,11 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
         private const val FLING_COLUMN_MULTIPLIER = 3
 
         /**
+         * Minimum velocity in dp per second to move on to the next column regardless of the distance.
+         */
+        private const val FLICK_VELOCITY_THRESHOLD = 400
+
+        /**
          * Slightly longer than the scroll animation of [HorizontalScrollView] which takes 250 ms.
          */
         private const val GLIDE_DURATION_MILLIS = 300L
@@ -177,6 +182,12 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
                 if (isLongEnough(start = start.x, end = end.x, SWIPE_DISTANCE_THRESHOLD) && isFastEnough(velocity = normalizedVelocityX, swipeThresholdVelocity)) {
                     val targetColumnIndex = (horizontalSnapScrollState.activeColumnIndex - columns)
                         .coerceIn(0, horizontalSnapScrollState.maxColumnIndex)
+                    scrollToColumn(targetColumnIndex, fast = false)
+                    return true
+                }
+                val isHorizontal = abs(velocityX) > abs(velocityY)
+                if (isHorizontal && isDragging && isFastEnough(normalizedVelocityX, FLICK_VELOCITY_THRESHOLD)) {
+                    val targetColumnIndex = horizontalSnapScrollState.calculateOnFlickColumnIndex(end.x.toInt(), velocityX)
                     scrollToColumn(targetColumnIndex, fast = false)
                     return true
                 }

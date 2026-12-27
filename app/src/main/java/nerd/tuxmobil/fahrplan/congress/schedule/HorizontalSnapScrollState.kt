@@ -3,6 +3,8 @@ package nerd.tuxmobil.fahrplan.congress.schedule
 import androidx.annotation.VisibleForTesting
 import info.metadude.android.eventfahrplan.commons.logging.Logging
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -75,6 +77,17 @@ data class HorizontalSnapScrollState(
         columnIndex -= columnIndexDelta
 
         return columnIndex.coerceIn(0, maxColumnIndex)
+    }
+
+    /**
+     * Returns the index of the next column in the direction of a flick gesture which ends at the
+     * given [scrollX] value. In contrast to [calculateOnTouchColumnIndex] the distance does not matter.
+     * @return Returns the calculated index, limited to the first and the last valid index.
+     */
+    fun calculateOnFlickColumnIndex(scrollX: Int, velocityX: Float): Int {
+        val position = activeColumnIndex - (scrollX - xStart).toFloat() / columnWidth
+        val columnIndex = if (velocityX < 0) ceil(position) else floor(position)
+        return columnIndex.toInt().coerceIn(0, maxColumnIndex)
     }
 
     /**

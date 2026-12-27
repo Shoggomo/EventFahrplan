@@ -62,6 +62,13 @@ class HorizontalSnapScrollViewTest {
         assertThat(view.columnIndex).isEqualTo(1)
     }
 
+    @Test
+    fun activatesNextColumnWhenFlickingShortDistance() = runOnMainThread {
+        val view = createView(roomsCount = 10)
+        view.swipe(fromX = 1100, toX = 1100 - COLUMN_WIDTH / 4, durationMillis = 100)
+        assertThat(view.columnIndex).isEqualTo(1)
+    }
+
     private fun runOnMainThread(block: () -> Unit) {
         // Failures must not be thrown on the main thread because this terminates the test process.
         var result = Result.success(Unit)

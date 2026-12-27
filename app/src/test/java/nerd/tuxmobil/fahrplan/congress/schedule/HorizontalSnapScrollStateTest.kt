@@ -6,6 +6,8 @@ import nerd.tuxmobil.fahrplan.congress.schedule.HorizontalSnapScrollState.Compan
 import nerd.tuxmobil.fahrplan.congress.schedule.HorizontalSnapScrollView.Companion.SWIPE_DISTANCE_THRESHOLD
 import nerd.tuxmobil.fahrplan.congress.schedule.HorizontalSnapScrollView.Companion.SWIPE_VELOCITY_THRESHOLD
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 
 class HorizontalSnapScrollStateTest {
 
@@ -280,6 +282,30 @@ class HorizontalSnapScrollStateTest {
         with(createState().copy(columnWidth = 1000)) {
             assertThat(calculateRelativeColumnIndexDelta(1000)).isEqualTo(1)
         }
+    }
+
+    @ParameterizedTest(name = "scrollX {0}, velocityX {1} -> column index {2}")
+    @CsvSource(
+        "400, -1000, 6", // short flick to the left
+        "-700, -1000, 7", // more than one column
+        "600, 1000, 4", // short flick to the right
+        "400, 1000, 5", // moved to the left, then flicked back
+        "-9000, -1000, 8", // beyond the last column
+        "9000, 1000, 0", // beyond the first column
+    )
+    fun `calculateOnFlickColumnIndex returns the next column in the direction of the flick`(
+        scrollX: Int,
+        velocityX: Float,
+        expectedColumnIndex: Int,
+    ) {
+        val state = createState().copy(
+            xStart = 500,
+            columnWidth = 1000,
+            displayColumnCount = 2,
+            activeColumnIndex = 5,
+            roomsCount = 10,
+        )
+        assertThat(state.calculateOnFlickColumnIndex(scrollX, velocityX)).isEqualTo(expectedColumnIndex)
     }
 
     @Test
