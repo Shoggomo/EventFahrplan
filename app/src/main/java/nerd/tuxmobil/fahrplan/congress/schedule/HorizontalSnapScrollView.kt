@@ -175,7 +175,9 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
                 logging.d(LOG_TAG, "onFling -> $velocityX/$velocityY $normalizedVelocityX $columns")
 
                 if (isLongEnough(start = start.x, end = end.x, SWIPE_DISTANCE_THRESHOLD) && isFastEnough(velocity = normalizedVelocityX, swipeThresholdVelocity)) {
-                    scrollToColumn(horizontalSnapScrollState.activeColumnIndex - columns, fast = false)
+                    val targetColumnIndex = (horizontalSnapScrollState.activeColumnIndex - columns)
+                        .coerceIn(0, horizontalSnapScrollState.maxColumnIndex)
+                    scrollToColumn(targetColumnIndex, fast = false)
                     return true
                 }
             }

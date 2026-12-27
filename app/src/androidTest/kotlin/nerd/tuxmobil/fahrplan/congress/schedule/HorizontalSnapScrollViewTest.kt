@@ -55,6 +55,13 @@ class HorizontalSnapScrollViewTest {
         assertThat(view.columnIndex).isEqualTo(1)
     }
 
+    @Test
+    fun activatesLastColumnWhenFlingingBeyondIt() = runOnMainThread {
+        val view = createView(roomsCount = 3)
+        view.swipe(fromX = 1190, toX = 10, durationMillis = 50)
+        assertThat(view.columnIndex).isEqualTo(1)
+    }
+
     private fun runOnMainThread(block: () -> Unit) {
         // Failures must not be thrown on the main thread because this terminates the test process.
         var result = Result.success(Unit)
@@ -87,16 +94,16 @@ class HorizontalSnapScrollViewTest {
         layout(0, 0, WIDTH, HEIGHT)
     }
 
-    private fun View.swipe(fromX: Int, toX: Int) {
+    private fun View.swipe(fromX: Int, toX: Int, durationMillis: Long = 1000) {
         touch(ACTION_DOWN, fromX)
-        touch(ACTION_MOVE, (fromX + toX) / 2)
-        touch(ACTION_MOVE, toX)
-        touch(ACTION_UP, toX)
+        touch(ACTION_MOVE, (fromX + toX) / 2, durationMillis / 2)
+        touch(ACTION_MOVE, toX, durationMillis)
+        touch(ACTION_UP, toX, durationMillis)
     }
 
-    private fun View.touch(action: Int, x: Int) {
+    private fun View.touch(action: Int, x: Int, delayMillis: Long = 0) {
         val now = SystemClock.uptimeMillis()
-        val event = MotionEvent.obtain(now, now, action, x.toFloat(), HEIGHT / 2f, 0)
+        val event = MotionEvent.obtain(now, now + delayMillis, action, x.toFloat(), HEIGHT / 2f, 0)
         dispatchTouchEvent(event)
         event.recycle()
     }
