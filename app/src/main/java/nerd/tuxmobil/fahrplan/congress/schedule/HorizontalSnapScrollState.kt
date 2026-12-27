@@ -53,7 +53,7 @@ data class HorizontalSnapScrollState(
     /**
      * Returns the column index calculated based on the given [scrollX] value
      * and the current state of [HorizontalSnapScrollState].
-     * @return Returns the calculated index if it is valid, in any other case -1
+     * @return Returns the calculated index, limited to the first and the last valid index.
      */
     fun calculateOnTouchColumnIndex(scrollX: Int): Int {
         val relativeDistance = scrollX - xStart
@@ -74,7 +74,7 @@ data class HorizontalSnapScrollState(
 
         columnIndex -= columnIndexDelta
 
-        return if (columnIndex !in 0..maxColumnIndex) -1 else columnIndex
+        return columnIndex.coerceIn(0, maxColumnIndex)
     }
 
     /**

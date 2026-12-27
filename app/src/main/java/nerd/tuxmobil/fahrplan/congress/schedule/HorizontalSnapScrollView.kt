@@ -6,8 +6,11 @@ import android.view.GestureDetector
 import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.MotionEvent
 import android.view.MotionEvent.ACTION_CANCEL
+import android.view.MotionEvent.ACTION_DOWN
+import android.view.MotionEvent.ACTION_MOVE
 import android.view.MotionEvent.ACTION_UP
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import androidx.annotation.IntRange
@@ -30,6 +33,11 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
     companion object {
         private const val LOG_TAG = "HorizontalSnapScrollView"
         private const val FLING_COLUMN_MULTIPLIER = 3
+
+        /**
+         * Slightly longer than the scroll animation of [HorizontalScrollView] which takes 250 ms.
+         */
+        private const val GLIDE_DURATION_MILLIS = 300L
 
         @VisibleForTesting
         const val SWIPE_DISTANCE_THRESHOLD = 5
@@ -70,6 +78,30 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
     private val swipeThresholdVelocity
         get() = if (AppRepository.readFastSwipingEnabled()) SWIPE_VELOCITY_THRESHOLD else SWIPE_VELOCITY_THRESHOLD_UNREACHABLE
     private lateinit var roomNames: HorizontalScrollView
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var touchStartX = 0f
+
+    /**
+     * True while the columns follow the finger.
+     */
+    private var isDragging = false
+
+    /**
+     * True while the columns move to the active column after they have been released.
+     */
+    private var isGliding = false
+
+    private val startGlide = Runnable {
+        smoothScrollTo(horizontalSnapScrollState.calculateScrollToXPosition(columnIndex), 0)
+    }
+
+    private val finishGlide = Runnable {
+        isGliding = false
+        if (!isDragging) {
+            scrollToColumn(columnIndex, fast = true)
+        }
+    }
 
     /**
      * Get currently displayed column index
@@ -113,14 +145,19 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
         override fun onDown(motionEvent: MotionEvent): Boolean {
             val xStart = motionEvent.x.toInt()
             logging.d(LOG_TAG, "onDown -> xStart: $xStart, measuredWidth: $measuredWidth")
-            val ofs = (scrollX * horizontalSnapScrollState.displayColumnCount).toFloat() / measuredWidth
+            val startColumnIndex = if (isGliding) {
+                // The columns are still on their way. The next swipe starts where they are heading to.
+                columnIndex.coerceAtMost(horizontalSnapScrollState.maxColumnIndex)
+            } else {
+                ((scrollX * horizontalSnapScrollState.displayColumnCount).toFloat() / measuredWidth).roundToInt()
+            }
             horizontalSnapScrollState = horizontalSnapScrollState.copy(
                 logging = horizontalSnapScrollState.logging,
                 xStart = xStart,
                 displayColumnCount = horizontalSnapScrollState.displayColumnCount,
                 roomsCount = horizontalSnapScrollState.roomsCount,
                 columnWidth = horizontalSnapScrollState.columnWidth,
-                activeColumnIndex = ofs.roundToInt()
+                activeColumnIndex = startColumnIndex
             )
             return super.onDown(motionEvent)
         }
@@ -144,6 +181,29 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
             }
             return super.onFling(start, end, velocityX, velocityY)
         }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            ACTION_DOWN -> {
+                touchStartX = event.x
+                isDragging = false
+                removeCallbacks(startGlide)
+                removeCallbacks(finishGlide)
+            }
+            ACTION_MOVE -> if (abs(event.x - touchStartX) > touchSlop) {
+                isDragging = true
+            }
+        }
+        val isHandled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == ACTION_UP || event.actionMasked == ACTION_CANCEL) {
+            isDragging = false
+            if (isGliding) {
+                removeCallbacks(finishGlide)
+                postDelayed(finishGlide, GLIDE_DURATION_MILLIS)
+            }
+        }
+        return isHandled
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -182,12 +242,20 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
 
     fun scrollToColumn(col: Int, fast: Boolean) {
         val scrollTo = horizontalSnapScrollState.calculateScrollToXPosition(col)
+        removeCallbacks(startGlide)
+        removeCallbacks(finishGlide)
         logging.d(LOG_TAG, "scroll to col $col/$scrollTo ${getChildAt(0).measuredWidth}")
         if (fast) {
+            if (isGliding) {
+                isGliding = false
+                smoothScrollBy(0, 0) // Replaces the running animation.
+            }
             scrollTo(scrollTo, 0)
             roomNames.scrollTo(scrollTo, 0)
         } else {
-            post { smoothScrollTo(scrollTo, 0) }
+            isGliding = true
+            post(startGlide)
+            postDelayed(finishGlide, GLIDE_DURATION_MILLIS)
         }
         horizontalSnapScrollState = horizontalSnapScrollState.copy(
             logging = horizontalSnapScrollState.logging,
@@ -208,12 +276,8 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
             } else if (event.action == ACTION_UP || event.action == ACTION_CANCEL) {
                 val scrollX = event.x.toInt()
 
-                val calculatedColumnIndex = horizontalSnapScrollState.calculateOnTouchColumnIndex(scrollX)
-
-                if (calculatedColumnIndex > -1) {
-                    scrollToColumn(calculatedColumnIndex, fast = false)
-                    return true
-                }
+                scrollToColumn(horizontalSnapScrollState.calculateOnTouchColumnIndex(scrollX), fast = false)
+                return true
             }
             return false
         }
@@ -304,7 +368,11 @@ class HorizontalSnapScrollView(context: Context, attrs: AttributeSet) : Horizont
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        scrollToColumn(horizontalSnapScrollState.activeColumnIndex, fast = true)
+        // Room columns are rendered when they become visible which triggers a layout pass while they
+        // are moving. Do not jump to the active column then. It is reached when the movement ends.
+        if (!isDragging && !isGliding) {
+            scrollToColumn(horizontalSnapScrollState.activeColumnIndex, fast = true)
+        }
     }
 }
 
